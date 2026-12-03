@@ -22,6 +22,12 @@
  * 引导问答（62-onboarding.js 的 OnboardingTalk）：session.onboarding 有值、或者命盘库是空的时候，对话栏里日期行以下
  * 整个交给它（它自己带输入框）。空库时不用先"开始"：它把还没有状态当成第一问，所以新用户第一帧看到的就是引导。
  * 它排出新盘后调 props.onDone(entry)，这里放新星诞生（birth），再打开这张盘。
+ *
+ * 起课（28-cast.js，小六壬时课）：点「起一课」或长按浑天仪（场景通知 onCast）都走 castNow —— 先按此刻算出这一课，
+ * 再让场景演（sky.cast）：它每归位一个环回调一下，结果块就多显示一步，第四下出课名、等级、诀和释义。
+ * 课只由时刻决定，场景演不演、演到哪儿都不影响结果；场景没回调完也有保险，到时间直接显示。
+ * 结果块在的时候：它顶替状态句；输入框提交和「细说」按钮都带着这一课进聚焦那张盘的紫微师对话（流日页签）。
+ * 课放在组件自己的状态里，不存盘：同一个时辰里再起一次还是它。
  * ================================================================ */
 
 const HOME_MAX = 8;
@@ -31,6 +37,7 @@ const HOME_SKY_OFF_MS = 520;     /* 进了命盘、首页被盖住之后再停�
 const HOME_HOVER_OUT_MS = 280;   /* 指针离开标签后等一下再换回聚焦的那张，免得在标签之间移动时来回跳 */
 const HOME_GESTURE_MS = 14000;
 const HOME_STUCK_MS = 3200;      /* 飞入 / 新星动画的保险：场景一直没回调，到时间照常往下走 */
+const HOME_CAST_STUCK_MS = 3000; /* 起课的保险：场景没把四下回调完，到时间直接显示完整的结果 */
 
 function homeShellOf(s) {
   const ss = s.session;
@@ -156,6 +163,31 @@ function homeDateNode(today, hRef) {
   }));
 }
 
+/* 起课的结果块。view：castView 的结果；shown：已经显示到第几步（0 = 只有标题，1–3 = 月、日、时，4 = 全部） */
+function homeCastNode(view, shown) {
+  const done = shown >= 4;
+  const steps = [h('b', { key: 'title' }, view.title)];
+  view.steps.forEach(function (s, i) {
+    if (shown > i) steps.push(h('span', { key: 's' + i }, ' \u00b7 ' + s));
+  });
+  return h('div', { key: 'cast', className: 'zp-cast', role: 'status' },
+    h('p', { className: 'zp-date-line zp-cast-steps' }, steps),
+    done ? h('h1', { className: 'zp-status zp-cast-name' },
+      h('span', null, view.name, h('em', { className: 'zp-cast-grade', 'data-tone': view.tone }, view.grade))) : null,
+    done ? h('p', { className: 'zp-cast-text' }, view.line) : null);
+}
+
+/* 结果色的计算值，交给场景给那一下闪光上色：吉用化禄的颜色，凶用化忌的颜色，中平不上色 */
+function homeCastTint(el, tone) {
+  if (tone !== 'good' && tone !== 'bad') return '';
+  try {
+    const root = el && typeof el.closest === 'function' ? el.closest('.zp-root') : null;
+    const win = root && root.ownerDocument && root.ownerDocument.defaultView;
+    if (!root || !win || typeof win.getComputedStyle !== 'function') return '';
+    return String(win.getComputedStyle(root).getPropertyValue(tone === 'good' ? '--zp-mu-lu' : '--zp-mu-ji') || '').trim();
+  } catch (e) { return ''; }
+}
+
 function homeTagLine(row) {
   const wuxing = row.chart.fiveElementsClass;
   if (!row.soul.names.length) return t('homeTagEmpty', { wuxing: wuxing });
@@ -267,6 +299,7 @@ function HomeView(props) {
   const [menuId, setMenuId] = useState(null);
   const [ask, setAsk] = useState('');
   const [birthId, setBirthId] = useState(null);
+  const [cast, setCast] = useState(null);                          /* 这一刻起的课 { data, shown }；shown 见 homeCastNode */
   const [gestureGone, setGestureGone] = useState(false);
   const [coarse, setCoarse] = useState(false);
 
@@ -282,6 +315,7 @@ function HomeView(props) {
   const prefRef = useRef(m.skyPref);
   const planetKeys = useRef({});
   const hoverOff = useRef(null);
+  const castRun = useRef(null);                                    /* 正在演的那一课：调它就不再等场景的回调 */
   /* 夜空 / 晨光跟面板的外观走（props.theme 是 ProApp 解析好的 dark / light） */
   const darkRef = useRef(props.theme !== 'light');
   prefRef.current = m.skyPref;
@@ -322,7 +356,52 @@ function HomeView(props) {
       if (skyRef.current) skyRef.current.hover(id);
     }
   };
-  /* o：{ tab, panel, ask, scope }。先飞向那颗星，回调里才真的打开 */
+  /* ---------- 起课 ---------- */
+  /* 正在演的那一课不再等场景：直接显示完整的结果（要离开首页、场景没回调完时用） */
+  const castSettle = function () {
+    if (!castRun.current) return;
+    castRun.current();
+    setCast(function (cur) { return cur && cur.shown < 4 ? { data: cur.data, shown: 4 } : cur; });
+  };
+  const castNow = function () {
+    if (onboarding || leaving.current || m.view !== 'home' || !focusRow || castRun.current) return;
+    const data = castAt(store.nowMs());
+    if (!data) return;
+    const sky = skyRef.current;
+    if (!sky || mode !== 'ok') { setCast({ data: data, shown: 4 }); return; }
+    let waiting = true, stop = null;
+    const end = function () {
+      waiting = false;
+      if (stop) stop();
+      castRun.current = null;
+    };
+    const show = function (k) {
+      if (!waiting) return;
+      setCast(function (cur) { return cur && cur.data === data && cur.shown < k ? { data: data, shown: k } : cur; });
+      if (k >= 4) end();
+    };
+    castRun.current = end;
+    setCast({ data: data, shown: 0 });
+    stop = uiLater(function () { show(4); }, HOME_CAST_STUCK_MS);
+    sky.cast({ tint: homeCastTint(sectionRef.current, castView(data).tone) }, show);
+  };
+  const castClose = function () {
+    if (castRun.current) castRun.current();
+    setCast(null);
+  };
+  /* 带着这一课去问：typed 是命主写的事，空着就先请紫微师说说这一课 */
+  const castAsk = function (typed) {
+    if (!focusRow || !cast) return;
+    const q = String(typed || '').trim();
+    setAsk('');
+    homeOpen(focusRow.id, {
+      tab: 'daily', panel: true, ask: q || t('castAskDefault'),
+      quote: castQuote(cast.data), scope: castScope(focusRow.chart, focusRow.h, today, !!q),
+      opened: function () { setCast(null); }
+    });
+  };
+
+  /* o：{ tab, panel, ask, scope, quote, opened }。先飞向那颗星，回调里才真的打开 */
   const homeOpen = function (id, o) {
     if (leaving.current || !id) return;
     const entry = store.entryById(id);
@@ -332,6 +411,7 @@ function HomeView(props) {
     setMenuId(null);
     setHoverId(null);
     setBusy(true);
+    castSettle();
     let done = false, stop = null;
     const go = function () {
       if (done) return;
@@ -339,7 +419,9 @@ function HomeView(props) {
       if (stop) stop();
       leaving.current = false;
       const okOpen = store.openChart(id, { tab: opts.tab, panel: opts.panel });
-      if (okOpen && opts.ask) store.ask(opts.ask, opts.scope ? { scope: true } : undefined);
+      /* scope：true = 带当前页签的定位；带课提问时是 castScope 给的现成定位，另外带着引用 */
+      if (okOpen && opts.ask) store.ask(opts.ask, opts.scope || opts.quote ? { scope: opts.scope || undefined, quote: opts.quote || undefined } : undefined);
+      if (okOpen && opts.opened) opts.opened();
       setBusy(false);
     };
     const sky = skyRef.current;
@@ -361,7 +443,7 @@ function HomeView(props) {
     setBusy(true);
     setBirthId(entry.id);
   };
-  live.current = { preview: preview, open: homeOpen, gestured: gestured };
+  live.current = { preview: preview, open: homeOpen, gestured: gestured, cast: castNow };
 
   /* ---------- 场景：要来、交回 ---------- */
   useEffect(function () {
@@ -390,6 +472,7 @@ function HomeView(props) {
     sky.onHover(function (id) { live.current.preview(id || null, true); });
     sky.onPick(function (id) { live.current.open(id, { tab: 'daily' }); });
     sky.onGesture(function () { live.current.gestured(); });
+    sky.onCast(function () { live.current.cast(); });
     sky.grade(!dark);
     sky.scrim(homeBg(el));
     setGl('ok');
@@ -488,10 +571,18 @@ function HomeView(props) {
     return uiLater(function () { live.current.gestured(); }, HOME_GESTURE_MS);
   }, [showGesture, gestureGone]);
 
-  /* 卸载时停掉还没到点的悬停定时器 */
+  /* 进了引导问答：手上的课收掉（回来时不留一条过时的） */
+  useEffect(function () {
+    if (!onboarding) return;
+    if (castRun.current) castRun.current();
+    setCast(null);
+  }, [onboarding]);
+
+  /* 卸载时停掉还没到点的悬停定时器和起课的保险 */
   useEffect(function () {
     return function () {
       if (hoverOff.current) { hoverOff.current(); hoverOff.current = null; }
+      if (castRun.current) castRun.current();
     };
   }, []);
 
@@ -514,29 +605,36 @@ function HomeView(props) {
   if (onboarding) {
     talk = h(OnboardingTalk, { key: 'onboarding', tier: props.tier, onDone: onBorn });
   } else if (focusRow) {
+    const castModel = cast ? castView(cast.data) : null;
+    const castDone = !!castModel && cast.shown >= 4;
     const submit = function (ev) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
       const q = ask.trim();
       if (!q) return;
+      if (castDone) { castAsk(q); return; }
       setAsk('');
       homeOpen(focusRow.id, { tab: 'natal', panel: true, ask: q });
     };
     talk = [
-      homeStatusNode(shownRow),
+      castModel ? homeCastNode(castModel, cast.shown) : null,
+      castDone ? null : homeStatusNode(shownRow),
       h('form', { key: 'ask', className: 'zp-ask', onSubmit: submit },
         h('input', {
-          type: 'text', name: 'zp-home-ask', value: ask, 'aria-label': t('homeAskLabel'), placeholder: t('homeAskPlaceholder'),
+          type: 'text', name: 'zp-home-ask', value: ask, 'aria-label': t('homeAskLabel'), placeholder: t(castDone ? 'homeCastPlaceholder' : 'homeAskPlaceholder'),
           autoComplete: 'off', enterKeyHint: 'send',
           onChange: function (ev) { setAsk(ev.target.value); }
         }),
         h(ModelChip, { compact: true }),
         h('button', { className: 'zp-send', type: 'submit', title: t('homeSend'), 'aria-label': t('homeSend') }, h(Icon, { name: 'send' }))),
-      h('div', { key: 'chips', className: 'zp-chips' },
+      castDone ? h('div', { key: 'castacts', className: 'zp-chips' },
+        h('button', { className: 'zp-chip zp-on', type: 'button', onClick: function () { castAsk(''); } }, t('homeCastAsk', { name: focusRow.name })),
+        h('button', { className: 'zp-chip', type: 'button', onClick: castClose }, t('homeCastClose'))) : h('div', { key: 'chips', className: 'zp-chips' },
         h('button', { className: 'zp-chip', type: 'button', onClick: function () { homeOpen(focusRow.id, { tab: 'daily' }); } }, t('homeChipToday')),
         h('button', {
           className: 'zp-chip', type: 'button',
           onClick: function () { homeOpen(focusRow.id, { tab: 'decadal', panel: true, ask: t('homeChipDecade'), scope: true }); }
         }, t('homeChipDecade')),
+        h('button', { className: 'zp-chip', type: 'button', onClick: castNow }, t('homeChipCast')),
         h('button', { className: 'zp-chip', type: 'button', onClick: function () { obStart(); } }, t('homeChipNew')))
     ];
   }

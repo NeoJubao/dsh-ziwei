@@ -28,5 +28,6 @@
   "castLine": ["{verse}。{text}", "{verse}. {text}"],
   "castQuoteTime": ["时间：{date} {hour}（农历{lunar}）", "Time: {date}, {hour} (lunar {lunar})"],
   "castQuoteSteps": ["推演：{a}，{b}，{c}", "Steps: {a}; {b}; {c}"],
-  "castQuoteMeaning": ["课意：{name}（{grade}）。{line}", "Meaning: {name} ({grade}). {line}"]
+  "castQuoteMeaning": ["课意：{name}（{grade}）。{line}", "Meaning: {name} ({grade}). {line}"],
+  "castAskDefault": ["请先说说这一课。", "Please read this one for me first."]
 }

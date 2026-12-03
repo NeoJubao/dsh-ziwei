@@ -15,6 +15,10 @@
  *       div.zp-emblem                    没有 3D 时的静态星图
  *     div.zp-col                         HOME_TALK
  *       p.zp-date-line, h1.zp-status, div.zp-receipts > button.zp-receipt,
+ *       div.zp-cast[role=status]         起课的结果块（出了结果就顶替 h1.zp-status）
+ *         p.zp-date-line.zp-cast-steps > b（X时之课）+ span（月、日、时三步，演到哪步出哪步）
+ *         h1.zp-status.zp-cast-name > span > 课名 + em.zp-cast-grade[data-tone]（等级）
+ *         p.zp-cast-text                 诀和释义
  *       form.zp-ask > input + button.zp-send, p.zp-hint, div.zp-chips > button.zp-chip
  *     p.zp-gesture                       操作提示，动过一次之后加 zp-gone
  *
@@ -110,6 +114,38 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   font-size: 14px;
   line-height: 1.6;
   text-wrap: pretty;
+}
+/* ---------------- 起课的结果块 ----------------
+ * 三步一行沿用日期行的样子（小字，标题用金色）；课名是这时候的 h1，沿用状态句的衬线和字号；等级是课名后面的一枚小签。 */
+.zp-cast { display: flex; flex-direction: column; gap: 8px }
+.zp-cast-steps span { display: inline-block; white-space: pre; animation: zp-rise 240ms ease both }
+.zp-status.zp-cast-name { color: var(--zp-ink); font-weight: 600; letter-spacing: .08em }
+.zp-cast-grade {
+  display: inline-block;
+  margin-left: 12px;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--zp-ink-2);
+  font-family: var(--dsh-font-family-text-default, sans-serif);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  vertical-align: middle;
+  text-shadow: none;
+}
+.zp-cast-grade[data-tone="good"] { color: var(--zp-mu-lu) }
+.zp-cast-grade[data-tone="bad"] { color: var(--zp-mu-ji) }
+.zp-cast-text {
+  margin: 0;
+  color: var(--zp-ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  text-wrap: pretty;
+  text-shadow: 0 0 12px var(--zp-bg), 0 0 2px var(--zp-bg);
+  animation: zp-rise 240ms ease both;
 }
 .zp-receipts { display: flex; flex-wrap: wrap; gap: 6px }
 .zp-receipts:empty { display: none }

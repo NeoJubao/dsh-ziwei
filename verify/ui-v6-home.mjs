@@ -30,7 +30,9 @@ function fakeSky({ ok = true, introMs = 0, hold = [] } = {}) {
     const sky = { ok, introMs, canvas: {}, isDead: () => false };
     ['setPlanets', 'focus', 'hover', 'layers', 'grade', 'scrim', 'show', 'replay', 'rise', 'resize', 'park', 'reopen', 'dispose']
       .forEach((k) => { sky[k] = (...a) => { log.push([k, ...a]); }; });
-    ['onHover', 'onPick', 'onGesture', 'onLost'].forEach((k) => { sky[k] = (fn) => { cb[k] = fn; }; });
+    ['onHover', 'onPick', 'onGesture', 'onLost', 'onCast'].forEach((k) => { sky[k] = (fn) => { cb[k] = fn; }; });
+    /* 起课：四下回调（1–3 是月、日、时三个环归位，4 是出结果）。hold 里有 'cast' 时由测试自己一下一下放 */
+    sky.cast = (o, onBeat) => { log.push(['cast', o]); if (hold.includes('cast')) cb.cast = onBeat; else [1, 2, 3, 4].forEach((k) => onBeat(k)); };
     sky.dive = (id, _col, done) => { log.push(['dive', id]); if (hold.includes('dive')) cb.dive = done; else done(); };
     sky.birth = (id, done) => { log.push(['birth', id]); if (hold.includes('birth')) cb.birth = done; else done(); };
     return sky;
@@ -104,7 +106,7 @@ export default async function homeChecks(t) {
     const input = find(form, (n) => n.type === 'input')[0];
     eq('输入框：form.zp-ask > input + button.zp-send，都有名字', [form && form.type, attr(input, 'aria-label'), attr(input, 'placeholder'), attr(findByClass(form, 'zp-send')[0], 'aria-label'), attr(findByClass(form, 'zp-send')[0], 'type')],
       ['form', '向紫微师提问', '问紫微师', '发送', 'submit']);
-    eq('三个快捷项', findByClass(home, 'zp-chip').map(text), ['看今天', '这十年要注意什么', '排一张新盘']);
+    eq('四个快捷项', findByClass(home, 'zp-chip').map(text), ['看今天', '这十年要注意什么', '起一课', '排一张新盘']);
     ok('首页不重复顶栏的按钮（没有"全部命盘""设置"）', find(home, (n) => n.type === 'button' && ['全部命盘', '设置'].includes(attr(n, 'aria-label'))).length === 0);
     ok('每个按钮都有文字或 aria-label', find(home, (n) => n.type === 'button').every((n) => text(n).trim() || attr(n, 'aria-label')));
 
@@ -289,6 +291,175 @@ export default async function homeChecks(t) {
     ok('引导问答时平常的快捷项收起', !env.byText('看今天'));
     rt.click(env.byText('取消'));
     eq('取消：回到平常的首页', [store.getState().session.onboarding, has(env.home(), 'data-onboarding'), !!env.byText('看今天')], [null, false, true]);
+    rt.unmount();
+  }
+
+  /* ================================================================ */
+  /* "此刻"是 2026-11-19 10:00：农历十月十一，巳时。十月数到赤口，十一从赤口数到留连，巳是第六个时辰、从留连数到大安
+     （spec §3.1 的数法，手数的）。 */
+  section('v6 首页：起一课（小六壬时课）');
+  const castBlock = (env) => findByClass(env.home(), 'zp-cast')[0] || null;
+  const castParts = (env) => {
+    const b = castBlock(env);
+    if (!b) return null;
+    const name = findByClass(b, 'zp-cast-name')[0], grade = findByClass(b, 'zp-cast-grade')[0], line = findByClass(b, 'zp-cast-text')[0];
+    return { steps: text(findByClass(b, 'zp-cast-steps')[0]), name: name ? text(name) : null, grade: grade ? [text(grade), attr(grade, 'data-tone')] : null, line: line ? text(line) : null };
+  };
+  const STATUS = '甲，今天流日命宫走到你的';
+  {
+    const sky = fakeSky({ hold: ['cast'] });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    const status = () => findByClass(env.home(), 'zp-status').map(text);
+    const input = () => find(env.home(), (n) => n.type === 'input')[0];
+    ok('平时没有结果块', !castBlock(env));
+
+    rt.click(env.byText('起一课'));
+    eq('点「起一课」：让场景演一次（带着结果色那一栏），结果块先只有标题，状态句还在',
+      [sky.count('cast'), Object.keys(sky.last('cast')[1]), castParts(env), status().length === 1 && status()[0].startsWith(STATUS)],
+      [1, ['tint'], { steps: '巳时之课', name: null, grade: null, line: null }, true]);
+    eq('结果块是 role="status"（读屏会读），放在对话一列里', [attr(castBlock(env), 'role'), !!findByClass(findByClass(env.home(), 'zp-col')[0], 'zp-cast')[0]], ['status', true]);
+    sky.cb.cast(1); rt.flush();
+    eq('第一下（月）：显示到第一步', castParts(env).steps, '巳时之课 · 十月 → 赤口');
+    sky.cb.cast(2); rt.flush();
+    eq('第二下（日）：显示到第二步', castParts(env).steps, '巳时之课 · 十月 → 赤口 · 十一 → 留连');
+    sky.cb.cast(3); rt.flush();
+    eq('第三下（时）：三步都在，课名还没出', [castParts(env).steps, castParts(env).name], ['巳时之课 · 十月 → 赤口 · 十一 → 留连 · 巳时 → 大安', null]);
+    eq('没演完时输入框和快捷项照旧', [attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)], ['问紫微师', ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
+    sky.cb.cast(4); rt.flush();
+    eq('第四下：课名、等级、诀和释义',
+      castParts(env),
+      { steps: '巳时之课 · 十月 → 赤口 · 十一 → 留连 · 巳时 → 大安', name: '大安上上', grade: ['上上', 'good'], line: '大安事事昌。安稳之象。事情照原来的路子走多半顺当，宜守不宜急。' });
+    const h1s = find(env.home(), (n) => n.type === 'h1');
+    eq('这时候首页的 h1 是课名，状态句让位', [h1s.length, classesOf(h1s[0]).includes('zp-cast-name'), status().some((x) => x.startsWith(STATUS))], [1, true, false]);
+    eq('输入框的占位文字换了；快捷项的位置换成两个按钮，写明用哪张盘',
+      [attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)], ['带着这一课问紫微师', ['请紫微师结合「甲」细说', '收起']]);
+    sky.cb.cast(4); sky.cb.cast(2); rt.flush();
+    eq('迟到或重复的回调不会把结果改回去', castParts(env).name, '大安上上');
+
+    rt.click(env.byText('收起'));
+    eq('收起：结果块没了，状态句、占位文字、快捷项都回来',
+      [!!castBlock(env), status()[0].startsWith(STATUS), attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)],
+      [false, true, '问紫微师', ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
+    rt.unmount();
+  }
+  {
+    /* 场景没把四下回调完；演的时候再点、再长按 */
+    const sky = fakeSky({ hold: ['cast'] });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(1); rt.flush();
+    rt.click(env.byText('起一课')); sky.cb.onCast(); rt.flush();
+    eq('上一课还没演完：再点、再长按都不重复', sky.count('cast'), 1);
+    eq('起课时排了一个 3000ms 的保险', timers.delays().includes(3000), true);
+    timers.runAll(); rt.flush();
+    eq('场景一直没回调完：到时间直接显示完整的结果', [castParts(env).name, findByClass(env.home(), 'zp-chip').map(text)], ['大安上上', ['请紫微师结合「甲」细说', '收起']]);
+    rt.unmount();
+  }
+  {
+    /* 长按浑天仪（场景通知 onCast）；结果在的时候再长按一次是重演 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    sky.cb.onCast(); rt.flush();
+    eq('长按浑天仪：和点「起一课」一样，演完显示结果', [sky.count('cast'), castParts(env).name], [1, '大安上上']);
+    sky.cb.onCast(); rt.flush();
+    eq('结果在的时候再长按：再演一次，同一个时辰还是这一课', [sky.count('cast'), castParts(env).name], [2, '大安上上']);
+    /* 结果在的时候快捷项那一行是「细说」「收起」，没有「排一张新盘」；引导还可能因为删掉最后一张盘而开始，这里用测试接口直接开始 */
+    env.win.ZWUi.onboarding.start(); rt.flush();
+    ok('进了引导问答：结果块收掉', has(env.home(), 'data-onboarding') && !castBlock(env));
+    sky.cb.onCast(); rt.flush();
+    eq('引导问答里长按：不起课', [sky.count('cast'), !!castBlock(env), !!env.byText('起一课')], [2, false, false]);
+    rt.click(env.byText('取消')); rt.flush();
+    ok('取消引导回来：没有留下过时的课', !castBlock(env) && !!env.byText('起一课'));
+    rt.unmount();
+  }
+  {
+    /* 一张盘都没有：首页就是引导问答 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { rt, timers } = env;
+    env.mount(); timers.runAll(); rt.flush();
+    sky.cb.onCast(); rt.flush();
+    eq('没有盘：没有「起一课」，长按也不起课', [!!env.byText('起一课'), sky.count('cast'), !!castBlock(env)], [false, 0, false]);
+    rt.unmount();
+  }
+  {
+    /* 没有 3D */
+    const sky = fakeSky({ ok: false });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    rt.click(env.byText('起一课'));
+    eq('没有 3D：点「起一课」直接显示完整的结果，不找场景', [has(env.home(), 'data-nogl'), sky.count('cast'), castParts(env)],
+      [true, 0, { steps: '巳时之课 · 十月 → 赤口 · 十一 → 留连 · 巳时 → 大安', name: '大安上上', grade: ['上上', 'good'], line: '大安事事昌。安稳之象。事情照原来的路子走多半顺当，宜守不宜急。' }]);
+    rt.unmount();
+  }
+
+  /* ================================================================ */
+  section('v6 首页：带着这一课问紫微师');
+  {
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers, pipe } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    const C = env.win.ZWUi.cast;
+    const today = { y: 2026, m: 11, d: 19 };
+    const chart = store.chartOf(store.entryById(a.id));
+    const horo = env.win.ZWUi.horoscopeAt(chart, today);
+    const QUOTE = '【引用：巳时之课 · 大安】\n时间：2026-11-19 巳时（农历十月十一）\n推演：十月 → 赤口，十一 → 留连，巳时 → 大安\n课意：大安（上上）。大安事事昌。安稳之象。事情照原来的路子走多半顺当，宜守不宜急。\n\n';
+    const input = () => find(env.home(), (n) => n.type === 'input')[0];
+    const submit = () => { attr(findByClass(env.home(), 'zp-ask')[0], 'onSubmit')({ preventDefault() {} }); rt.flush(); };
+
+    rt.click(env.byText('起一课'));
+    rt.click(env.byText('请紫微师结合「甲」细说'));
+    await env.settleAll();
+    const s1 = store.getState().session;
+    const open = C.castScope(chart, horo, today, false);
+    eq('点细说：打开聚焦的盘，流日页签，紫微师打开，发出一次提问', [s1.view, s1.chartId, s1.tab, s1.panelOpen, pipe.calls.length], ['chart', a.id, 'daily', true, 1]);
+    eq('气泡里是引用加一句默认的问题', store.reading().thread[0], { role: 'user', content: QUOTE + '请先说说这一课。' });
+    eq('发给模型的问题：最前面是说明（没写事的那一版），后面是引用和问题', pipe.calls[0].body.question, open.focusLine + '\n' + QUOTE + '请先说说这一课。');
+    ok('说明里让紫微师先简短读课、再问想问哪件事', /想问哪件事/.test(pipe.calls[0].body.question));
+    ok('命盘文本的末尾是流月、流日两段定位', /【当前定位 · 流月】[^]*\n\n【当前定位 · 流日】公历 2026-11-19[^]*$/.test(pipe.calls[0].body.chartText) && pipe.calls[0].body.chartText.endsWith(open.contextBlock));
+    pipe.calls[0].send('done', { text: '答' });
+    await env.settleAll();
+    store.goHome(); rt.flush(); timers.runAll(); rt.flush();
+    ok('课带进对话之后，回到首页不再留着结果块', !castBlock(env) && !!env.byText('起一课'));
+
+    rt.click(env.byText('起一课'));
+    submit();
+    eq('结果块在、输入框空着发送：什么都不做', [store.getState().session.view, pipe.calls.length], ['home', 1]);
+    attr(input(), 'onChange')({ target: { value: ' 这个月适合谈合作吗 ' } }); rt.flush();
+    submit();
+    await env.settleAll();
+    const s2 = store.getState().session;
+    const asked = C.castScope(chart, horo, today, true);
+    const call = pipe.calls[1];
+    eq('结果块在、写了事再发送：同样带着这一课进流日，问题是写的那句', [s2.view, s2.tab, s2.panelOpen, pipe.calls.length, call && call.body.question],
+      ['chart', 'daily', true, 2, asked.focusLine + '\n' + QUOTE + '这个月适合谈合作吗']);
+    ok('写了事的那一版说明：不再让紫微师反问想问哪件事', !!call && !/想问哪件事/.test(call.body.question) && /什么时候的事/.test(call.body.question));
+    call.send('done', { text: '答' });
+    await env.settleAll();
+    store.goHome(); rt.flush(); timers.runAll(); rt.flush();
+    eq('回来之后输入框是空的，结果块不在', [attr(input(), 'value'), !!castBlock(env)], ['', false]);
+
+    /* 收起之后：和没起过课一样 */
+    rt.click(env.byText('起一课'));
+    rt.click(env.byText('收起'));
+    attr(input(), 'onChange')({ target: { value: '问一句' } }); rt.flush();
+    submit();
+    await env.settleAll();
+    const s3 = store.getState().session;
+    eq('收起之后发送：本命页签，不带引用，不带定位', [s3.tab, pipe.calls.length, pipe.calls[2] && pipe.calls[2].body.question], ['natal', 3, '问一句']);
     rt.unmount();
   }
 
