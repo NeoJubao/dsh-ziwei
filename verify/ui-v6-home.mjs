@@ -404,6 +404,32 @@ export default async function homeChecks(t) {
     rt.unmount();
   }
 
+  {
+    /* 演到一半就走：点标签飞进命盘、面板被卸载 */
+    const sky = fakeSky({ hold: ['cast'] });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(1); rt.flush();
+    rt.click(findByClass(env.tags()[0], 'zp-ptag-main')[0]);
+    eq('演到一半点标签：照常进这张盘的流日', [store.getState().session.view, store.getState().session.chartId, store.getState().session.tab], ['chart', a.id, 'daily']);
+    /* 真的场景在飞入时就不再回调了：首页不等它，也不等保险定时器，离开时直接把这一课补全 */
+    eq('离开首页时这一课直接补全（不停在半截，也不留着保险定时器）', [castParts(env).name, timers.delays().includes(3000)], ['大安上上', false]);
+    let late = null;
+    try { sky.cb.cast(2); sky.cb.cast(4); rt.flush(); } catch (e) { late = e; }
+    store.goHome(); rt.flush(); timers.runAll(); rt.flush();
+    eq('场景迟到的回调不出错；回到首页看到的还是这一课', [late, rt.errors.length, castParts(env).name], [null, 0, '大安上上']);
+    rt.click(env.byText('收起'));
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(1); rt.flush();
+    rt.unmount();
+    let after = null;
+    try { sky.cb.cast(2); sky.cb.cast(4); timers.runAll(); } catch (e) { after = e; }
+    eq('演到一半面板被卸载：迟到的回调和保险定时器都不出错', [after, rt.errors.length], [null, 0]);
+  }
+
   /* ================================================================ */
   section('v6 首页：带着这一课问紫微师');
   {
@@ -460,6 +486,26 @@ export default async function homeChecks(t) {
     await env.settleAll();
     const s3 = store.getState().session;
     eq('收起之后发送：本命页签，不带引用，不带定位', [s3.tab, pipe.calls.length, pipe.calls[2] && pipe.calls[2].body.question], ['natal', 3, '问一句']);
+    rt.unmount();
+  }
+  {
+    /* 聚焦的盘今天排不出运限（生日在"今天"之后）：细说照样带着引用和说明发出去 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers, pipe } = env;
+    const f = store.addChart(Object.assign({}, GOLDEN, { year: 2027 }), '后来');
+    env.mount(); timers.runAll(); rt.flush();
+    rt.click(env.byText('起一课'));
+    eq('今天不在这张盘的范围里也能起课', castParts(env) && castParts(env).name, '大安上上');
+    rt.click(env.byText('请紫微师结合「后来」细说'));
+    await env.settleAll();
+    const sf = store.getState().session;
+    const call = pipe.calls[0];
+    eq('细说：进这张盘（没有流日可看，落在本命），紫微师打开，发出提问', [sf.view, sf.chartId, sf.tab, sf.panelOpen, pipe.calls.length], ['chart', f.id, 'natal', true, 1]);
+    ok('请求里仍有说明和引用；定位写明今天排不出运限', !!call && /^【本轮聚焦】命主刚在工作台起了一课小六壬/.test(call.body.question) && call.body.question.includes('【引用：巳时之课 · 大安】') &&
+      /【当前定位】今天不在这张盘能排的范围里[^\n]*$/.test(call.body.chartText));
+    if (call) call.send('done', { text: '答' });
+    await env.settleAll();
     rt.unmount();
   }
 
