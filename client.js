@@ -2836,7 +2836,7 @@ const DICT = {
     "castTitle": "{hour}之课",
     "castHour": "{zhi}时",
     "castLine": "{verse}。{text}",
-    "castQuoteTime": "时间：{date} {hour}（农历{lunar}）",
+    "castQuoteTime": "时间：{date} {hour}（农历{month}{day}）",
     "castQuoteSteps": "推演：{a}，{b}，{c}",
     "castQuoteMeaning": "课意：{name}（{grade}）。{line}",
     "castAskDefault": "请先说说这一课。",
@@ -3343,7 +3343,7 @@ const DICT = {
     "castTitle": "Reading for the {hour}",
     "castHour": "{zhi} hour",
     "castLine": "{verse}. {text}",
-    "castQuoteTime": "Time: {date}, {hour} (lunar {lunar})",
+    "castQuoteTime": "Time: {date}, {hour} (lunar {month}, {day})",
     "castQuoteSteps": "Steps: {a}; {b}; {c}",
     "castQuoteMeaning": "Meaning: {name} ({grade}). {line}",
     "castAskDefault": "Please read this one for me first.",
@@ -6884,7 +6884,7 @@ function castQuote(cast) {
     text: [
       t('castQuoteTime', {
         date: scopeIso(cast.at), hour: castHourText(cast.branch),
-        lunar: birthLunarMonthText(cast.lunar.month, cast.lunar.isLeap) + birthLunarDayText(cast.lunar.day)
+        month: birthLunarMonthText(cast.lunar.month, cast.lunar.isLeap), day: birthLunarDayText(cast.lunar.day)
       }),
       t('castQuoteSteps', { a: v.steps[0], b: v.steps[1], c: v.steps[2] }),
       t('castQuoteMeaning', { name: v.name, grade: v.grade, line: v.line })

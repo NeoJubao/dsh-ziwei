@@ -26,7 +26,7 @@
   "castTitle": ["{hour}之课", "Reading for the {hour}"],
   "castHour": ["{zhi}时", "{zhi} hour"],
   "castLine": ["{verse}。{text}", "{verse}. {text}"],
-  "castQuoteTime": ["时间：{date} {hour}（农历{lunar}）", "Time: {date}, {hour} (lunar {lunar})"],
+  "castQuoteTime": ["时间：{date} {hour}（农历{month}{day}）", "Time: {date}, {hour} (lunar {month}, {day})"],
   "castQuoteSteps": ["推演：{a}，{b}，{c}", "Steps: {a}; {b}; {c}"],
   "castQuoteMeaning": ["课意：{name}（{grade}）。{line}", "Meaning: {name} ({grade}). {line}"],
   "castAskDefault": ["请先说说这一课。", "Please read this one for me first."]

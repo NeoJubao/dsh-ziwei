@@ -65,7 +65,7 @@ function castQuote(cast) {
     text: [
       t('castQuoteTime', {
         date: scopeIso(cast.at), hour: castHourText(cast.branch),
-        lunar: birthLunarMonthText(cast.lunar.month, cast.lunar.isLeap) + birthLunarDayText(cast.lunar.day)
+        month: birthLunarMonthText(cast.lunar.month, cast.lunar.isLeap), day: birthLunarDayText(cast.lunar.day)
       }),
       t('castQuoteSteps', { a: v.steps[0], b: v.steps[1], c: v.steps[2] }),
       t('castQuoteMeaning', { name: v.name, grade: v.grade, line: v.line })
