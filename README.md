@@ -10,7 +10,8 @@
 [![npm](https://img.shields.io/npm/v/dsh-ziwei?logo=npm)](https://www.npmjs.com/package/dsh-ziwei)
 ![DSH plugin](https://img.shields.io/badge/DSH-plugin-4b5563)
 [![GitHub](https://img.shields.io/badge/GitHub-NeoJubao%2Fdsh--ziwei-181717?logo=github)](https://github.com/NeoJubao/dsh-ziwei)
-![DSH plugin](https://img.shields.io/badge/DSH-plugin-4b5563)
+
+![首页：中间是紫微天仪，最近打开的几张命盘是绕它运行的星球；下面是今天流日的一句话和提问框](docs/assets/v6-home.jpg)
 
 **English summary:** A single-package plugin for DeepSeek Harness that computes Zi Wei
 Dou Shu (Purple Star Astrology) charts deterministically from raw birth data
@@ -54,28 +55,31 @@ v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/
 - **设置**：「启动时自动打开工作台」现在在插件加载时生效（v5 里不起作用）；顶栏不再有「返回会话」按钮，出口在设置的最后一行。
 
 发布前作者在真实 DSH 里用过两轮（`2.0.0-dogfood.1`、`2.0.0-dogfood.2`），反馈都已改（见 [docs/specs/2026-11-20_v6-polish.md](docs/specs/2026-11-20_v6-polish.md)）；
-之后的两处修复（模型调不通时的说明、换模型后自动重问）没有再在 DSH 里看过。v6 还没有截图：下面「界面预览」和各节的截图都是 v6 之前的界面。
+之后的两处修复（模型调不通时的说明、换模型后自动重问）没有再在 DSH 里看过。2.2.0 的截图见下面「界面预览」；更下面各版本小节里的截图是 v6 之前的界面。
 
 ## 界面预览
 
-> **截图非最新版本**：以下是 2026-11-08 的 v3 界面，v6 的界面见上一节的说明。
+装好之后，在 DSH 左侧栏点「紫微斗数」打开。下面是 2.2.0 的界面，在本机预览壳里拍的
+（DSH 宿主的 CSS 变量和焦点样式 + 构建出的 `client.js`，1440×900 @2x）。命盘是演示数据：黄金用例
+1992-05-03 09:30 男、经度 105.97 和它的三个合成变体，名字是编的；紫微师的回答和报告也是演示文字，不是模型的真实输出。
 
-真实 DSH 宿主截图（macOS，浅色主题，1280×820 窗口 @2x）。
+**起课**：长按中间的紫微天仪，三个环依次归位，对应月、日、时三步，出一课小六壬；下面写着推演、等级、歌诀和释义。
 
-**本命盘工作台**：确定性排盘 + 左栏命主信息 / 命盘库，右侧十二宫与宫位详情。
+![起课：辰时之课，十月赤口、廿六小吉、辰时速喜，上吉](docs/assets/v6-cast.jpg)
 
-![紫微斗数在 DSH 宿主中的本命盘工作台](docs/assets/screenshot-light.png)
+**带着这一课问紫微师**：进入聚焦的那张盘的流日，课作为引用带进对话；盘上是流日命宫连到对宫和三合宫的三方四正。
 
-**紫微师 · 直接聊**：命盘自动带入，用已配置的模型回答；示例问「这个大限要注意什么」。
+![命盘页的流日，右侧紫微师读这一课并对照今天的流日](docs/assets/v6-chart-ai.jpg)
 
-![紫微师直接聊：命盘自动带入，回答大限问题](docs/assets/screenshot-ai.png)
+**完整报告**：14 部分，边写边能读，左边是目录和进度，写完可以导出成文件。
 
-**侧栏入口**（DSH 左侧栏中的「紫微斗数」；下图是改名之前截的，图上还是旧名「紫微斗数 Pro」）：
+![完整报告：正在写第 3 部分，左边是 14 部分的目录](docs/assets/v6-report.jpg)
 
-![DSH 侧栏中的紫微斗数入口](docs/assets/screenshot-sidebar.png)
+**浅色外观**：本命盘，选中命宫；连线从中宫的牌子下面透出来，不压字。
 
-> 深色主题与四档宽度的渲染预览见 [docs/design/assets/](docs/design/assets/)；
-> 截图规范见 [docs/assets/README.md](docs/assets/README.md)。
+![浅色外观的本命盘，选中命宫](docs/assets/v6-chart-light.jpg)
+
+> 截图怎么拍、用什么数据见 [docs/assets/README.md](docs/assets/README.md)。
 
 ## 功能
 
