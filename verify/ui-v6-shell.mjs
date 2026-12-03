@@ -118,7 +118,7 @@ export default async function shell(t) {
   const panelReg = host.panel();
   ok('侧栏入口 id 是 ziwei，有 label 和图标组件',
     !!panelReg && panelReg[0].id === 'ziwei' && typeof panelReg[0].label === 'function' && typeof panelReg[1] === 'function' &&
-    safe(() => panelReg[0].label()) === '紫微斗数 Pro',
+    safe(() => panelReg[0].label()) === '紫微斗数',
     panelReg && safe(() => panelReg[0].label()));
   const styles = loaded ? loaded.document.head.children.filter((el) => el.tagName === 'STYLE') : [];
   ok('样式在 ctx.effect 里注入 <style>（一个，内容是面板 CSS）',

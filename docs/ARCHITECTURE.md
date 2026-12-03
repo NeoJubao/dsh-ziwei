@@ -126,7 +126,7 @@
 - `id` 必须等于**解析后的包名**：DSH 用包名标识浏览器模块。发布改名时
   `scripts/release-pack.mjs` 会同步改写这个 id（以及 `cordis.patch.yml` 的 `name`）。
 - UI 只 `require('react')`（平台基线模块），不 `import` 任何 `@deepseek-ai/*` 客户端包。
-- 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数 Pro」。
+- 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数」。
 - 退出/跳转：`ctx.layout.selectPanel(null)` 返回会话；`uiWorkspace.openSession(id)` 切会话
   （服务不可用时降级提示，不假装成功）。
 - 主题：颜色只走 `--dsw-alias-*` token；星曜/四化等内容色集中在插件级 `--zp-*` 变量。

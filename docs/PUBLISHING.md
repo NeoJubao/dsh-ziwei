@@ -90,14 +90,14 @@
 
 DSH 社区里插件命名没有强制前缀：既有 `dsh-plugin-<name>`，也有很多直接用 `dsh-<name>`
 （GitHub topic `dsh-plugin` 才是官方推荐的发现方式）。本项目从 2026-11-08 起统一用短名
-`dsh-ziwei`（作者决定），插件显示名仍是「紫微斗数 Pro」。四个名字各有用途，不要混：
+`dsh-ziwei`（作者决定）。插件显示名从 2026-12-03 起是「紫微斗数」（之前叫「紫微斗数 Pro」）。四个名字各有用途，不要混：
 
 | 层 | 名字 | 作用 | 是否对外 |
 |---|---|---|---|
 | GitHub 仓库 | `NeoJubao/dsh-ziwei` | 代码托管与发现 | 是 |
 | npm 发布包 | `dsh-ziwei` | `dsh plugin add` / 插件索引 | 是 |
 | 仓库内 package.json | `@local/ziwei-workbench`（`private: true`） | 本机 profile `link:` 挂载的前提；**不能改**，改了正在用的插件会失效 | 否 |
-| 插件显示名 | 紫微斗数 Pro / 紫微斗数工作台（`locale/*.json`） | Plugins 页、侧栏入口 | 是 |
+| 插件显示名 | 紫微斗数（侧栏入口，`src/ui/i18n/00-common.json`）/ 紫微斗数工作台（Plugins 页，`locale/*.json`） | Plugins 页、侧栏入口 | 是 |
 
 发布脚本会在 `dist/` 副本里把仓库内包名改写成 npm 发布名，并同步 `cordis.patch.yml` 与
 `client.js` 的模块 id；仓库文件一个字节不改。
@@ -224,7 +224,7 @@ npm view dsh-ziwei version dist-tags
 dsh plugin --profile oss-test add dsh-ziwei@<version>
 dsh --profile oss-test --dump-config | grep -F "# == dsh-ziwei"
 
-# 3) 启动一次，确认侧栏出现「紫微斗数 Pro」
+# 3) 启动一次，确认侧栏出现「紫微斗数」
 ```
 
 ## 5.（可选）自建 format-1 插件索引

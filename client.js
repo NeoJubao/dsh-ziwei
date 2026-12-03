@@ -2684,7 +2684,7 @@ const APP_VERSION = "2.1.0";
  * 服务不可用时 t() 查内置中文。vars 里的 {name} 按名字替换。 */
 const DICT = {
   "zh-CN": {
-    "sidebarLabel": "紫微斗数 Pro",
+    "sidebarLabel": "紫微斗数",
     "backToConversation": "返回会话",
     "crashMessage": "界面渲染异常：{message}",
     "crashHint": "请把这行错误信息发给开发者。",
@@ -3193,7 +3193,7 @@ const DICT = {
     "headCopiedChart": "命盘已复制"
   },
   "en-US": {
-    "sidebarLabel": "Zi Wei Dou Shu Pro",
+    "sidebarLabel": "Zi Wei Dou Shu",
     "backToConversation": "Back to conversation",
     "crashMessage": "The panel failed to render: {message}",
     "crashHint": "Please send this message to the developer.",

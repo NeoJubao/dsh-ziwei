@@ -48,7 +48,7 @@ dsh --profile <profile> --dump-config | grep -F "# == @local/ziwei-workbench"
 ```
 
 看到 `# == @local/ziwei-workbench` 这一行，说明 bundle 层被加载；在侧栏应出现
-「紫微斗数 Pro」入口。
+「紫微斗数」入口。
 
 **开发时的构建**：改 `src/` 后先 `node build.mjs`，再按「Host 改重启 / Client 改刷新」生效。
 `npm pack` 之前也要先 `node build.mjs`，否则打进去的是旧产物。
@@ -146,7 +146,7 @@ dsh plugin --profile <profile> remove @local/ziwei-workbench
 
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
-| 侧栏没有「紫微斗数 Pro」 | Host 半没生效 / bundle 层没加载 | 确认 `--dump-config` 有 `# == <包名>`；重启 DSH |
+| 侧栏没有「紫微斗数」 | Host 半没生效 / bundle 层没加载 | 确认 `--dump-config` 有 `# == <包名>`；重启 DSH |
 | 面板出现但排盘报错 | `engine-built.js` / `src/ziwei-core.js` 缺失（历史打包事故） | 重新安装；运行 `node verify/pack.mjs` 检查包内容 |
 | 解读提示「未挂载 sessionController」 | profile 缺该服务 | 改用「读取工作台命盘上下文」：在会话里让 agent 调 `ziwei_context` |
 | 解读一直「思考中」后中断 | 模型 `max-tokens` / 超时被截断 | 面板会保留已生成部分并给「接着写」；看 `interpret-diag.log` 的 `finish=` |
