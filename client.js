@@ -8778,15 +8778,21 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
 }
 .zp-hint.zp-err { color: var(--zp-mu-ji) }
 .zp-chips { display: flex; flex-wrap: wrap; gap: 8px }
+/* 操作提示：在对话一列的正下方，和它左对齐，落在首页底部那 32px 的留白里。
+   以前放在右下角：提示加长、快捷项多了一个之后，中档和偏窄的宽档里它会和快捷项那一行撞在一起（2026-12-03 预览壳） */
 .zp-gesture {
   position: absolute;
-  right: 20px;
-  bottom: 16px;
+  left: 50%;
+  bottom: 8px;
   z-index: 3;
+  width: min(600px, calc(100% - 40px));
   margin: 0;
   color: var(--zp-ink-3);
   font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
   text-shadow: 0 0 8px var(--zp-bg);
+  transform: translateX(-50%);
   transition: opacity 240ms ease;
 }
 .zp-gesture.zp-gone { opacity: 0 }
