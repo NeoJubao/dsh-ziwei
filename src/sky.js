@@ -12,7 +12,7 @@ function createSky(T, canvas, opts) {
   /* 起课没有动画可演时（空实现、减弱动效、场景停着）：四下回调立即依次到，调用方照样一步步把结果显示出来 */
   const beatsNow = function (onBeat) { if (typeof onBeat === 'function') for (let k = 1; k <= 4; k++) onBeat(k); };
   const stub = { ok: false, introMs: 0, setPlanets: noop, focus: noop, hover: noop, dive: function (id, col, cb) { if (cb) cb(); }, rise: noop, birth: function (id, cb) { if (cb) cb(); },
-    cast: function (o, onBeat) { beatsNow(onBeat); }, onCast: noop,
+    cast: function (o, onBeat) { beatsNow(onBeat); }, onCast: noop, onBlank: noop,
     grade: noop, scrim: noop, show: noop, replay: noop, layers: noop, onHover: noop, onPick: noop, onGesture: noop, onLost: noop, resize: noop, park: noop, reopen: noop, isDead: function () { return true; }, dispose: noop };
   if (!T || !canvas) return stub;
   /* 上下文自己建，建不出来就安静地退回：不指定 powerPreference（不强行唤醒独显）；只有软件渲染时宁可不要 3D */
@@ -539,7 +539,7 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
      hold = 按在浑天仪上、还没松手也没拖开；charge = 蓄力的程度 0–1（只管画面）；armC = 浑天仪在屏幕上的圆（place 每帧算）；
      casting = 正在演的一课 { t, beat, onBeat, tint }；castK = 闪光里结果色的程度 0–1 */
   const HOLD_MS = 600, CAST_BEATS = [0.7, 1.2, 1.7, 2.0], CAST_REST = 1.1, CAST_MIN = 0.5, castCol = starU.uTint.value;
-  let hold = null, charge = 0, armC = null, casting = null, castK = 0, cbCast = noop;
+  let hold = null, charge = 0, armC = null, casting = null, castK = 0, cbCast = noop, cbBlank = noop;
   const inArm = function (x, y) { return !!armC && Math.hypot(x - armC.x, y - armC.y) < armC.r; };
   const outerUsed = () => planets.reduce((m, p) => Math.max(m, orbitR(p.slot)), orbitR(1));
   function refit() {
@@ -580,7 +580,8 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
     if (pointers.size) return;
     canvas.classList.remove('zp-sky-grab');
     const held = !!hold && e.type !== 'pointercancel' && performance.now() - hold.t >= HOLD_MS; hold = null;
-    if (drag && moved < 6 && !anim) { const h = hit(mouse.x, mouse.y); if (h) cbPick(h.id); else if (held && !casting) cbCast(); else pulse(); }
+    /* 没拖动就松手：点在星球上 → 通知（选中还是进入由首页定）；按满了时间 → 起课；其余是点了空白：放一圈波纹，并告诉首页 */
+    if (drag && moved < 6 && !anim) { const h = hit(mouse.x, mouse.y); if (h) cbPick(h.id); else if (held && !casting) cbCast(); else { pulse(); if (e.type !== 'pointercancel') cbBlank(); } }
     if (drag && performance.now() - drag.t > 90) cam.vt = cam.vp = 0;
     drag = null;
   }
@@ -831,7 +832,7 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
     pointers.clear(); drag = null; anim = null; flash = 0; cam.offK = 1; cam.tgt.set(0, 0, 0); cam.zoom = cam.zoomT;
     hold = null; charge = 0; castK = 0; starU.uTintK.value = 0; if (casting) endCast(false);
     tagLayer = reticle = keepEl = null; keep = null; planets.forEach(function (p) { p.tag = null; });
-    cbHover = cbPick = cbGesture = cbLost = cbCast = noop; hoverId = null;
+    cbHover = cbPick = cbGesture = cbLost = cbCast = cbBlank = noop; hoverId = null;
     canvas.classList.remove('zp-sky-point', 'zp-sky-grab');
     dropTargets();
   }
@@ -868,6 +869,8 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
     /* 起课：onCast = 长按浑天仪松手时通知；cast(o, onBeat) = 把算好的一课演出来，o.tint 是结果色（CSS 颜色，可以不给），
        onBeat(1|2|3) 是月、日、时三个环各自归位的时刻，onBeat(4) 是出结果那一下。没有动画可演时四下立即依次回调 */
     onCast: function (fn) { cbCast = fn || noop; }, cast: startCast,
+    /* 点了空白处（没点在星球上，也不是长按）：首页用它回到平常的样子 */
+    onBlank: function (fn) { cbBlank = fn || noop; },
     grade: function (day, instant) { dayT = day ? 1 : 0; if (instant || reduce) U.uDay.value = dayT; poke(); },
     scrim: function (css) { try { scrimCol = css ? new T.Color(css) : null; } catch (e) { scrimCol = null; } poke(); },
     show: function (on) { if (dead) return; want = !!on; if (on) { resize(); poke(); } else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },

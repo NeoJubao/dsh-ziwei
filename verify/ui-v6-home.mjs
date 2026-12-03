@@ -30,7 +30,7 @@ function fakeSky({ ok = true, introMs = 0, hold = [] } = {}) {
     const sky = { ok, introMs, canvas: {}, isDead: () => false };
     ['setPlanets', 'focus', 'hover', 'layers', 'grade', 'scrim', 'show', 'replay', 'rise', 'resize', 'park', 'reopen', 'dispose']
       .forEach((k) => { sky[k] = (...a) => { log.push([k, ...a]); }; });
-    ['onHover', 'onPick', 'onGesture', 'onLost', 'onCast'].forEach((k) => { sky[k] = (fn) => { cb[k] = fn; }; });
+    ['onHover', 'onPick', 'onGesture', 'onLost', 'onCast', 'onBlank'].forEach((k) => { sky[k] = (fn) => { cb[k] = fn; }; });
     /* 起课：四下回调（1–3 是月、日、时三个环归位，4 是出结果）。hold 里有 'cast' 时由测试自己一下一下放 */
     sky.cast = (o, onBeat) => { log.push(['cast', o]); if (hold.includes('cast')) cb.cast = onBeat; else [1, 2, 3, 4].forEach((k) => onBeat(k)); };
     sky.dive = (id, _col, done) => { log.push(['dive', id]); if (hold.includes('dive')) cb.dive = done; else done(); };
@@ -91,7 +91,11 @@ export default async function homeChecks(t) {
     const main = findByClass(tagA, 'zp-ptag-main')[0];
     eq('标签三行：称呼、公历生日、命宫主星和五行局', [main && main.type, find(main, (n) => n.type === 'b').map(text), find(main, (n) => n.type === 'span').map(text), find(main, (n) => n.type === 'i').map(text)],
       ['button', ['甲'], ['1992.05.03'], ['太阳、太阴坐命 · 木三局']]);
-    eq('标签的两个按钮都有名字', [attr(main, 'aria-label'), attr(findByClass(tagA, 'zp-ptag-more')[0], 'aria-label')], ['打开甲的命盘', '甲：改名、改生辰或删除']);
+    eq('标签的两个按钮都有名字；没选中的那张，主按钮说的是「选中」', [attr(main, 'aria-label'), attr(main, 'title'), attr(main, 'aria-current'), attr(findByClass(tagA, 'zp-ptag-more')[0], 'aria-label')],
+      ['选中甲的命盘', '选中甲的命盘', undefined, '甲：改名、改生辰或删除']);
+    const mainB = findByClass(tags[0], 'zp-ptag-main')[0];
+    eq('聚焦的那张（最近的乙）：主按钮说的是「打开」，带 aria-current，标签有选中的标记',
+      [attr(mainB, 'aria-label'), attr(mainB, 'aria-current'), classesOf(tags[0]).includes('zp-focus'), classesOf(tagA).includes('zp-focus')], ['打开乙的命盘', 'true', true, false]);
     ok('菜单默认不渲染', findByClass(home, 'zp-ptag-menu').length === 0);
 
     const status = findByClass(home, 'zp-status')[0];
@@ -168,10 +172,16 @@ export default async function homeChecks(t) {
     sky.cb.onHover(null); timers.runAll(); rt.flush();
     eq('移开一会儿之后回到聚焦的那张', [env.tags().some((x) => classesOf(x).includes('zp-on')), text(findByClass(env.home(), 'zp-status')[0]).slice(0, 2)], [false, '乙，']);
 
-    /* 点标签：飞进去，落在流日 */
+    /* 点没选中的标签：先选中，不进去 */
+    rt.click(findByClass(tagOf(a.id), 'zp-ptag-main')[0]);
+    eq('点没选中的标签：把它设成聚焦的盘（状态句、场景的聚焦、标签的标记都换），不飞入、不进命盘',
+      [sky.count('dive'), store.getState().session.view, store.getState().session.focusId, sky.last('focus')[1], text(findByClass(env.home(), 'zp-status')[0]).slice(0, 2),
+        classesOf(tagOf(a.id)).includes('zp-focus'), classesOf(tagOf(b.id)).includes('zp-focus'), attr(findByClass(tagOf(a.id), 'zp-ptag-main')[0], 'aria-label')],
+      [0, 'home', a.id, a.id, '甲，', true, false, '打开甲的命盘']);
+    /* 再点一下已经选中的：飞进去，落在流日 */
     rt.click(findByClass(tagOf(a.id), 'zp-ptag-main')[0]);
     const s1 = store.getState().session;
-    eq('点标签：先让场景飞向那颗星，再打开这张盘的流日，选中流日命宫', [sky.last('dive')[1], s1.view, s1.chartId, s1.tab, s1.sel === store.horoscope().daily.index, s1.panelOpen], [a.id, 'chart', a.id, 'daily', true, false]);
+    eq('点已经选中的标签：先让场景飞向那颗星，再打开这张盘的流日，选中流日命宫', [sky.last('dive')[1], s1.view, s1.chartId, s1.tab, s1.sel === store.horoscope().daily.index, s1.panelOpen], [a.id, 'chart', a.id, 'daily', true, false]);
     timers.runAll(); rt.flush();
     eq('进了命盘之后停掉星图的渲染', sky.last('show')[1], false);
 
@@ -183,9 +193,12 @@ export default async function homeChecks(t) {
     ok('随后放开', !has(env.home(), 'data-busy'));
     eq('刚看过的盘成为聚焦', sky.last('focus')[1], a.id);
 
-    /* 点 3D 里的星球 */
+    /* 点 3D 里的星球：和点标签一样，先选中，再点进入 */
+    const dives = sky.count('dive');
     sky.cb.onPick(b.id); rt.flush();
-    eq('点星球：进入那张盘的流日', [store.getState().session.view, store.getState().session.chartId, store.getState().session.tab], ['chart', b.id, 'daily']);
+    eq('点没选中的星球：选中它，不进去', [store.getState().session.view, store.getState().session.focusId, sky.count('dive') - dives, text(findByClass(env.home(), 'zp-status')[0]).slice(0, 2)], ['home', b.id, 0, '乙，']);
+    sky.cb.onPick(b.id); rt.flush();
+    eq('再点一下：进入那张盘的流日', [store.getState().session.view, store.getState().session.chartId, store.getState().session.tab], ['chart', b.id, 'daily']);
     store.goHome(); rt.flush(); timers.runAll(); rt.flush();
 
     /* 卸载 / 再挂载 */
@@ -244,6 +257,51 @@ export default async function homeChecks(t) {
     store.setPref('theme', 'dark');
     rt.flush();
     eq('同一个值再设一次：场景不动', sky.count('grade') - before[0], 1);
+    rt.unmount();
+  }
+
+  {
+    /* 双击没选中的星球：两下来得很快，第二下到的时候界面可能还没重渲染 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    store.addChart(GOLDEN_F, '乙');
+    env.mount(); timers.runAll(); rt.flush();
+    const stale = attr(findByClass(env.tags().find((x) => attr(x, 'data-pid') === a.id), 'zp-ptag-main')[0], 'onClick');
+    stale(); stale(); rt.flush();
+    eq('同一个（还没重渲染的）按钮连点两下：第一下选中，第二下进入', [sky.count('dive'), store.getState().session.view, store.getState().session.chartId], [1, 'chart', a.id]);
+    store.goHome(); rt.flush(); timers.runAll(); rt.flush();
+    const pick = sky.cb.onPick;
+    const other = store.getState().library.find((e) => e.id !== a.id).id;
+    pick(other); pick(other); rt.flush();
+    eq('场景连着通知两下（双击星球）：也是选中再进入', [sky.count('dive'), store.getState().session.chartId], [2, other]);
+    rt.unmount();
+  }
+  {
+    /* 只有一张盘：它就是聚焦的那张，点一下照旧进入 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    const gesture = findByClass(env.home(), 'zp-gesture')[0];
+    eq('操作提示说明了点星球和长按', text(gesture), '拖动旋转 · 滚轮缩放 · 点星球选中，再点一下进入 · 长按紫微天仪起一课');
+    sky.cb.onPick(a.id); rt.flush();
+    eq('只有一张盘：点一下星球就进入', [store.getState().session.view, store.getState().session.chartId, sky.count('dive')], ['chart', a.id, 1]);
+    rt.unmount();
+  }
+  {
+    /* 引导问答里（首页没有状态句可换）：点星球和以前一样直接进那张盘 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    store.addChart(GOLDEN_F, '乙');
+    env.mount(); timers.runAll(); rt.flush();
+    env.win.ZWUi.onboarding.start(); rt.flush();
+    sky.cb.onPick(a.id); rt.flush();
+    eq('引导问答里点没选中的星球：直接进入', [store.getState().session.view, store.getState().session.chartId], ['chart', a.id]);
     rt.unmount();
   }
 
@@ -418,19 +476,100 @@ export default async function homeChecks(t) {
     sky.cb.cast(1); rt.flush();
     rt.click(findByClass(env.tags()[0], 'zp-ptag-main')[0]);
     eq('演到一半点标签：照常进这张盘的流日', [store.getState().session.view, store.getState().session.chartId, store.getState().session.tab], ['chart', a.id, 'daily']);
-    /* 真的场景在飞入时就不再回调了：首页不等它，也不等保险定时器，离开时直接把这一课补全 */
-    eq('离开首页时这一课直接补全（不停在半截，也不留着保险定时器）', [castParts(env).name, timers.delays().includes(3000)], ['大安上上', false]);
+    /* 离开首页就把这一课收掉：真的场景在飞入时不再回调，首页也不留着保险定时器 */
+    rt.flush();
+    eq('离开首页时这一课收掉（不停在半截，也不留着保险定时器）', [!!castBlock(env), timers.delays().includes(3000)], [false, false]);
     let late = null;
     try { sky.cb.cast(2); sky.cb.cast(4); rt.flush(); } catch (e) { late = e; }
     store.goHome(); rt.flush(); timers.runAll(); rt.flush();
-    eq('场景迟到的回调不出错；回到首页看到的还是这一课', [late, rt.errors.length, castParts(env).name], [null, 0, '大安上上']);
-    rt.click(env.byText('收起'));
+    eq('场景迟到的回调不出错；回到首页是平常的样子', [late, rt.errors.length, !!castBlock(env), !!env.byText('起一课'), text(findByClass(env.home(), 'zp-status')[0]).startsWith(STATUS)], [null, 0, false, true, true]);
     rt.click(env.byText('起一课'));
     sky.cb.cast(1); rt.flush();
     rt.unmount();
     let after = null;
     try { sky.cb.cast(2); sky.cb.cast(4); timers.runAll(); } catch (e) { after = e; }
     eq('演到一半面板被卸载：迟到的回调和保险定时器都不出错', [after, rt.errors.length], [null, 0]);
+  }
+
+  /* ================================================================ */
+  section('v6 首页：恢复默认（点空白、Esc、进出命盘）');
+  {
+    const sky = fakeSky({ hold: ['cast'] });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    const input = () => find(env.home(), (n) => n.type === 'input')[0];
+    const plain = () => [!!castBlock(env), text(findByClass(env.home(), 'zp-status')[0]).startsWith(STATUS), attr(input(), 'placeholder'), !!env.byText('起一课')];
+
+    sky.cb.onBlank(); rt.flush();
+    eq('平常点空白：首页没有变化', plain(), [false, true, '问紫微师', true]);
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(1); rt.flush();
+    sky.cb.onBlank(); rt.flush();
+    eq('课还在演的时候点空白：不打断', [!!castBlock(env), castParts(env).steps], [true, '巳时之课 · 十月 → 赤口']);
+    sky.cb.cast(2); sky.cb.cast(3); sky.cb.cast(4); rt.flush();
+    eq('演完了，结果在', castParts(env).name, '大安上上');
+    sky.cb.onBlank(); rt.flush();
+    eq('结果在的时候点空白：收掉结果，回到平常的样子', plain(), [false, true, '问紫微师', true]);
+
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(4); rt.flush();
+    attr(input(), 'onChange')({ target: { value: '写了一半' } }); rt.flush();
+    rt.key(input(), 'Escape');
+    eq('结果在的时候在输入框里按 Esc：收掉结果，写了一半的字留着', [plain().slice(0, 3), attr(input(), 'value')], [[false, true, '问紫微师'], '写了一半']);
+    rt.key(input(), 'Escape');
+    eq('平常按 Esc：没有变化', [plain()[0], attr(input(), 'value')], [false, '写了一半']);
+    attr(input(), 'onChange')({ target: { value: '' } }); rt.flush();
+
+    /* 进了命盘再出来 */
+    rt.click(env.byText('起一课'));
+    sky.cb.cast(4); rt.flush();
+    rt.click(env.byText('看今天') || findByClass(env.tags()[0], 'zp-ptag-main')[0]);
+    eq('结果在的时候点选中的星球：进这张盘', [store.getState().session.view, store.getState().session.chartId], ['chart', a.id]);
+    store.goHome(); rt.flush(); timers.runAll(); rt.flush();
+    eq('进过命盘再回来：不留着上一次的结果', plain(), [false, true, '问紫微师', true]);
+    rt.unmount();
+  }
+  {
+    /* 没有 3D：点静态星图那一块的空白处 */
+    const sky = fakeSky({ ok: false });
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    const skyBox = () => findByClass(env.home(), 'zp-sky')[0];
+    rt.click(env.byText('起一课'));
+    ok('没有 3D：起课后结果在', !!castBlock(env));
+    attr(skyBox(), 'onClick')({ target: { parentNode: { classList: { contains: (c) => c === 'zp-ptag' } } } }); rt.flush();
+    ok('没有 3D：点在星球的名字上不算点空白', !!castBlock(env));
+    attr(skyBox(), 'onClick')({ target: { classList: { contains: () => false }, parentNode: null } }); rt.flush();
+    ok('没有 3D：点静态星图的空白处，收掉结果', !castBlock(env));
+    rt.unmount();
+  }
+  {
+    /* 有 3D 时点空白由场景通知，容器自己不接点击（不然拖动、点星球之后的 click 也会收掉结果） */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    store.addChart(GOLDEN, '甲');
+    env.mount(); timers.runAll(); rt.flush();
+    eq('有 3D 时星图容器不接 click', attr(findByClass(env.home(), 'zp-sky')[0], 'onClick'), undefined);
+    rt.unmount();
+  }
+  {
+    /* 结果在的时候换了聚焦的盘：输入框里的盘名跟着换 */
+    const sky = fakeSky();
+    const env = fresh({ sky });
+    const { store, rt, timers } = env;
+    const a = store.addChart(GOLDEN, '甲');
+    store.addChart(GOLDEN_F, '乙');
+    env.mount(); timers.runAll(); rt.flush();
+    rt.click(env.byText('起一课'));
+    eq('起课时对着的是聚焦的盘（乙）', findByClass(env.home(), 'zp-ask-ctx').map(text), ['结合「乙」']);
+    sky.cb.onPick(a.id); rt.flush();
+    eq('点另一颗星：换成对着它，结果还在，没有进命盘', [findByClass(env.home(), 'zp-ask-ctx').map(text), !!castBlock(env), store.getState().session.view], [['结合「甲」'], true, 'home']);
+    rt.unmount();
   }
 
   /* ================================================================ */

@@ -44,6 +44,7 @@
  *   clearLocalRecords() → boolean（有任务在跑时不清，返回 false）
  * ---------------- 导航（都不发请求） ----------------
  *   openChart(id, { tab, when, panel }?) → boolean   goHome()   setTab(tab)（'report' 等于 setStage('report')）
+ *   focusChart(id) → boolean     首页选中一张盘、不进去：设 session.focusId 并记成上次的盘；不改 openedAt
  *   setStage(stage)   selectPalace(i)   stepScope(dir)（到头时状态不变、给提示）   backToNow()
  *   setWhen({ y, m, d }, tab?) → boolean   时间条：直接跳到某一天（tab 给了就同时切页签）；排不出运限的日子不动
  *   setPane(pane)   setPat(i)   setPanel(open)   setQuote(q|null)（截到 600 字）   setDraft(text, key?)   setReadPos(pos, key?)
@@ -515,6 +516,16 @@ function createStore(deps) {
   }
 
   /* ---------------- 导航 ---------------- */
+  /* 在首页选中一张盘、不进去：把它设成聚焦的盘，并记成上次的盘（下次打开面板默认还是它）。
+     不算"打开过"：不改 openedAt，星球按打开的先后排，选一下不换位置。只认命盘库里排得出来的盘。 */
+  function focusChart(id) {
+    const entry = entryById(id);
+    if (!entry || entry.sample || !chartOf(entry)) return false;
+    if (state.session.focusId === entry.id) return true;
+    api.lastChart.save(entry.input);
+    patchSessionRaw({ focusId: entry.id });
+    return true;
+  }
   function openChart(id, opts) {
     const o = opts || {};
     const entry = entryById(id);
@@ -1115,6 +1126,7 @@ function createStore(deps) {
     setPref: setPref,
     clearLocalRecords: clearLocalRecords,
     openChart: openChart,
+    focusChart: focusChart,
     goHome: goHome,
     setTab: setTab,
     setStage: setStage,

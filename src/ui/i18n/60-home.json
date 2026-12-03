@@ -17,6 +17,7 @@
   "homeCastClose": ["收起", "Dismiss"],
   "homeCastPlaceholder": ["带着这一课问紫微师", "Ask the reader about this reading"],
   "homeTagOpen": ["打开{name}的命盘", "Open {name}'s chart"],
+  "homeTagPick": ["选中{name}的命盘", "Select {name}'s chart"],
   "homeTagMore": ["{name}：改名、改生辰或删除", "{name}: rename, edit birth details or delete"],
   "homeTagSoul": ["{stars}坐命 · {wuxing}", "{stars} in the life palace · {wuxing}"],
   "homeTagBorrowed": ["命宫空宫，借{stars} · {wuxing}", "Empty life palace, borrowing {stars} · {wuxing}"],
@@ -28,7 +29,7 @@
   "homeRenameLabel": ["新的称呼", "New name"],
   "homeDeleteAsk": ["删除这张盘？", "Delete this chart?"],
   "homeRenamed": ["已改名为「{name}」", "Renamed to “{name}”"],
-  "homeGesture": ["拖动旋转 · 滚轮缩放 · 点星球打开命盘 · 长按紫微天仪起一课", "Drag to rotate · scroll to zoom · click a planet to open its chart · press and hold the Ziwei armillary to cast a reading"],
-  "homeGestureTouch": ["拖动旋转 · 双指缩放 · 点星球打开命盘 · 长按紫微天仪起一课", "Drag to rotate · pinch to zoom · tap a planet to open its chart · press and hold the Ziwei armillary to cast a reading"],
+  "homeGesture": ["拖动旋转 · 滚轮缩放 · 点星球选中，再点一下进入 · 长按紫微天仪起一课", "Drag to rotate · scroll to zoom · click a planet to select it, click again to open · press and hold the Ziwei armillary to cast a reading"],
+  "homeGestureTouch": ["拖动旋转 · 双指缩放 · 点星球选中，再点一下进入 · 长按紫微天仪起一课", "Drag to rotate · pinch to zoom · tap a planet to select it, tap again to open · press and hold the Ziwei armillary to cast a reading"],
   "homeEmblemLabel": ["{name}的星图", "{name}'s star map"]
 }

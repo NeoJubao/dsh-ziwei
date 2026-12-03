@@ -7,7 +7,7 @@
  *       canvas.zp-sky-canvas             （sky.js 放进来的；拖动时加 zp-sky-grab，指到星球时加 zp-sky-point）
  *       div.zp-reticle                   准星（sky.js 每帧摆位置，选中时加 zp-on）
  *       div.zp-planets                   星球标签层（没有 3D 时加 zp-flat，退成一排圆点）
- *         div.zp-ptag[data-pid]          一颗星球的标签（sky.js 每帧写 transform；悬停或聚焦时加 zp-on）
+ *         div.zp-ptag[data-pid]          一颗星球的标签（sky.js 每帧写 transform；悬停时加 zp-on，聚焦的那张加 zp-focus）
  *           div.zp-ptag-in
  *             button.zp-ptag-main > b（称呼）, span（生日）, i（X坐命 · 五行局）
  *             button.zp-ptag-more        ⋯
@@ -287,6 +287,8 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   line-height: 1.4;
 }
 .zp-ptag.zp-on .zp-ptag-main i { display: block; animation: zp-rise 240ms ease both }
+/* 聚焦的那张（选中的）：名字用金色。有 3D 时它还有准星，没有 3D 时只靠这个认 */
+.zp-ptag.zp-focus .zp-ptag-main b { color: var(--zp-gold-text) }
 .zp-ptag-more {
   position: absolute;
   left: 100%;

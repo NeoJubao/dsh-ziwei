@@ -430,6 +430,29 @@ export default async function store(t) {
     eq('启动时恢复上次命盘：首页聚焦它', [second.st.getState().session.view, second.st.getState().session.focusId], ['home', a.id]);
   }
   {
+    /* 2026-12-03：在首页选中一张盘（不进去）= 换默认。记成上次的盘，但不算"打开过"，星球的排列不因此变 */
+    const storage = memoryStorage();
+    const first = mk({ storage });
+    const a = first.st.addChart(GOLDEN, '甲');
+    const b = first.st.addChart(GOLDEN_F, '乙');
+    const before = first.st.getState().library.map((e) => [e.id, e.openedAt]);
+    eq('没选之前会话里没有指定聚焦的盘（首页按最近的一张来，这里是乙）', [first.st.getState().session.focusId, first.st.getState().library[0].id], [null, b.id]);
+    eq('focusChart(未知 id) → false，聚焦不变', [typeof first.st.focusChart === 'function' && first.st.focusChart('lib-nope'), first.st.getState().session.focusId], [false, null]);
+    const okFocus = typeof first.st.focusChart === 'function' && first.st.focusChart(a.id);
+    const s = first.st.getState();
+    const last = JSON.parse(storage.getItem('ziwei-pro.lastChart.v1') || 'null');
+    eq('focusChart(A)：聚焦换成 A，还在首页，没有打开任何盘', [okFocus, s.session.focusId, s.session.view, s.session.chartId], [true, a.id, 'home', null]);
+    eq('focusChart 写 lastChart', [last && last.year, last && last.gender], [1992, 'male']);
+    eq('focusChart 不改 openedAt，命盘库的顺序不变', s.library.map((e) => [e.id, e.openedAt]), before);
+    const second = mk({ storage });
+    eq('再建一个 store（重开面板）：首页聚焦的还是选中的那张', second.st.getState().session.focusId, a.id);
+    const snap = first.st.getState();
+    first.st.focusChart(a.id);
+    ok('同一张再选一次：快照不换', first.st.getState() === snap);
+    const sample = first.st.focusChart(S.SAMPLE_ID);
+    eq('示例盘不能设为聚焦', [sample, first.st.getState().session.focusId], [false, a.id]);
+  }
+  {
     /* 2026-11-24：不校正的盘（settings.trueSolar === false）按钟表时间排，经度和出生地照常留着。
        黄金用例的合成变体 1992-02-03 06:00 男 经度 105.97：校正是寅时、命宫亥；不校正是卯时、命宫戌（spec §3.1 的表）。 */
     const DAWN = Object.assign({}, GOLDEN, { month: 2, day: 3, hour: 6, minute: 0, place: '甲地' });

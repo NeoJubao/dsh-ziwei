@@ -14,7 +14,7 @@ import vm from 'node:vm';
 import { THREE_SHA384 } from '../build.mjs';
 import { loadBundle } from './client-harness.mjs';
 
-const API = ['setPlanets', 'focus', 'hover', 'layers', 'onHover', 'onPick', 'onGesture', 'onLost', 'onCast', 'grade', 'scrim', 'show', 'replay',
+const API = ['setPlanets', 'focus', 'hover', 'layers', 'onHover', 'onPick', 'onGesture', 'onLost', 'onCast', 'onBlank', 'grade', 'scrim', 'show', 'replay',
   'dive', 'rise', 'birth', 'cast', 'resize', 'park', 'reopen', 'isDead', 'dispose'];
 
 export default async function sky(t) {
@@ -81,6 +81,7 @@ export default async function sky(t) {
   try {
     const again = api.create(fakeCanvas, {});
     again.onCast(() => {});
+    again.onBlank(() => {});
     again.cast({ tint: '#4ade80' }, (k) => { beats.push(k); });
     again.cast(null);
     again.cast({}, null);

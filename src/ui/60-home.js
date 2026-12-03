@@ -17,7 +17,9 @@
  *              （session.introPlayed）、操作提示看过没有（session.homeGestureSeen）
  *   组件自己   指着哪个标签、哪个标签的菜单开着、输入框里的字、界面是不是先收着（data-busy）
  *
- * 进出命盘：点标签、点星球、发问题、点快捷项都走 homeOpen —— 先让场景飞向那颗星（dive），回调里才
+ * 选中和进入：点星球或它的名字走 homePick —— 没选中的先选中（store.focusChart：换聚焦的盘，记成下次的默认），
+ * 已经选中的才进入。所以双击任何一颗都是进入；只有一张盘时它本来就是选中的，点一下就进。
+ * 进出命盘：进入、发问题、点快捷项都走 homeOpen —— 先让场景飞向那颗星（dive），回调里才
  * store.openChart；场景没回调（没有这颗星、被停放）也有保险，到时间照常进去。回到首页时从那颗星拉远（rise）。
  * 引导问答（62-onboarding.js 的 OnboardingTalk）：session.onboarding 有值、或者命盘库是空的时候，对话栏里日期行以下
  * 整个交给它（它自己带输入框）。空库时不用先"开始"：它把还没有状态当成第一问，所以新用户第一帧看到的就是引导。
@@ -29,6 +31,8 @@
  * 结果块在的时候：它顶替状态句；输入框里多一枚写着用哪张盘的小标签；输入框提交和「先讲讲这一课」都带着这一课进
  * 聚焦那张盘的紫微师对话（流日页签）。
  * 课放在组件自己的状态里，不存盘：同一个时辰里再起一次还是它。
+ * 回到平常的样子：点「收起」、点星图的空白处（场景通知 onBlank；没有 3D 时是静态星图那一块）、在输入框里按 Esc，
+ * 都收掉结果块；离开首页（进了任何一张盘）也收掉，回来不留着上一次的结果。
  * ================================================================ */
 
 const HOME_MAX = 8;
@@ -178,6 +182,14 @@ function homeCastNode(view, shown) {
     done ? h('p', { className: 'zp-cast-text' }, view.line) : null);
 }
 
+/* 点的是不是某颗星球的名字（或它的菜单）里面：从事件目标往上找 .zp-ptag */
+function homeInTag(node) {
+  for (let n = node, i = 0; n && i < 12; n = n.parentNode, i++) {
+    if (n.classList && typeof n.classList.contains === 'function' && n.classList.contains('zp-ptag')) return true;
+  }
+  return false;
+}
+
 /* 结果色的计算值，交给场景给那一下闪光上色：吉用化禄的颜色，凶用化忌的颜色，中平不上色 */
 function homeCastTint(el, tone) {
   if (tone !== 'good' && tone !== 'bad') return '';
@@ -196,7 +208,8 @@ function homeTagLine(row) {
 }
 
 /* ---------------- 一颗星球的标签 ----------------
- * props：{ row, flat, on（悬停 / 聚焦中）, menu（菜单开着）, onPreview(id|null), onOpen(id), onMenu(id|null) } */
+ * props：{ row, flat, on（悬停中）, focus（聚焦的那张）, menu（菜单开着）, onPreview(id|null), onPick(id), onMenu(id|null) }
+ * 主按钮点一下交给 onPick：没选中的是选中，已经选中的是进入；它的说明跟着换。 */
 function HomeTag(props) {
   const row = props.row;
   const open = !!props.menu;
@@ -259,16 +272,17 @@ function HomeTag(props) {
     ];
   }
 
+  const mainLabel = t(props.focus ? 'homeTagOpen' : 'homeTagPick', { name: row.name });
   return h('div', {
-    className: 'zp-ptag' + (props.on || open ? ' zp-on' : ''), 'data-pid': row.id, ref: rootRef,
+    className: 'zp-ptag' + (props.on || open ? ' zp-on' : '') + (props.focus ? ' zp-focus' : ''), 'data-pid': row.id, ref: rootRef,
     style: props.flat ? homeColorStyle(row.soul.names[0]) : undefined,
     onMouseEnter: function () { props.onPreview(row.id); },
     onMouseLeave: function () { props.onPreview(null); }
   },
   h('div', { className: 'zp-ptag-in' },
     h('button', {
-      className: 'zp-ptag-main', type: 'button', 'aria-label': t('homeTagOpen', { name: row.name }),
-      onClick: function () { props.onOpen(row.id); },
+      className: 'zp-ptag-main', type: 'button', 'aria-label': mainLabel, title: mainLabel, 'aria-current': props.focus ? 'true' : undefined,
+      onClick: function () { props.onPick(row.id); },
       onFocus: function () { props.onPreview(row.id); },
       onBlur: function () { props.onPreview(null); }
     },
@@ -358,12 +372,6 @@ function HomeView(props) {
     }
   };
   /* ---------- 起课 ---------- */
-  /* 正在演的那一课不再等场景：直接显示完整的结果（要离开首页、场景没回调完时用） */
-  const castSettle = function () {
-    if (!castRun.current) return;
-    castRun.current();
-    setCast(function (cur) { return cur && cur.shown < 4 ? { data: cur.data, shown: 4 } : cur; });
-  };
   const castNow = function () {
     if (onboarding || leaving.current || m.view !== 'home' || !focusRow || castRun.current) return;
     const data = castAt(store.nowMs());
@@ -397,12 +405,16 @@ function HomeView(props) {
     setAsk('');
     homeOpen(focusRow.id, {
       tab: 'daily', panel: true, ask: q || t('castAskDefault'),
-      quote: castQuote(cast.data), scope: castScope(focusRow.chart, focusRow.h, today, !!q),
-      opened: function () { setCast(null); }
+      quote: castQuote(cast.data), scope: castScope(focusRow.chart, focusRow.h, today, !!q)
     });
   };
 
-  /* o：{ tab, panel, ask, scope, quote, opened }。先飞向那颗星，回调里才真的打开 */
+  /* 点了空白处：结果已经完整显示的话收掉它（课还在演就不打断） */
+  const homeBlank = function () {
+    if (cast && cast.shown >= 4) castClose();
+  };
+
+  /* o：{ tab, panel, ask, scope, quote }。先飞向那颗星，回调里才真的打开 */
   const homeOpen = function (id, o) {
     if (leaving.current || !id) return;
     const entry = store.entryById(id);
@@ -412,7 +424,6 @@ function HomeView(props) {
     setMenuId(null);
     setHoverId(null);
     setBusy(true);
-    castSettle();
     let done = false, stop = null;
     const go = function () {
       if (done) return;
@@ -422,7 +433,6 @@ function HomeView(props) {
       const okOpen = store.openChart(id, { tab: opts.tab, panel: opts.panel });
       /* scope：true = 带当前页签的定位；带课提问时是 castScope 给的现成定位，另外带着引用 */
       if (okOpen && opts.ask) store.ask(opts.ask, opts.scope || opts.quote ? { scope: opts.scope || undefined, quote: opts.quote || undefined } : undefined);
-      if (okOpen && opts.opened) opts.opened();
       setBusy(false);
     };
     const sky = skyRef.current;
@@ -444,7 +454,21 @@ function HomeView(props) {
     setBusy(true);
     setBirthId(entry.id);
   };
-  live.current = { preview: preview, open: homeOpen, gestured: gestured, cast: castNow };
+  /* 现在聚焦的是哪张：读 store，不用这次渲染的值——双击的第二下可能在重渲染之前就到了 */
+  const focusNow = function () {
+    const id = store.getState().session.focusId;
+    const entry = id ? store.entryById(id) : null;
+    if (entry && store.chartOf(entry)) return id;
+    return model.rows[0] ? model.rows[0].id : null;
+  };
+  /* 点星球或它的名字：没选中的先选中，已经选中的才进入。引导问答里首页没有状态句可换，和以前一样直接进入 */
+  const homePick = function (id) {
+    if (leaving.current || !id) return;
+    if (onboarding || focusNow() === id) { homeOpen(id, { tab: 'daily' }); return; }
+    setMenuId(null);
+    store.focusChart(id);
+  };
+  live.current = { preview: preview, open: homeOpen, pick: homePick, gestured: gestured, cast: castNow, blank: homeBlank };
 
   /* ---------- 场景：要来、交回 ---------- */
   useEffect(function () {
@@ -471,9 +495,10 @@ function HomeView(props) {
     skyRef.current = sky;
     sky.onLost(function () { drop(); setGl('none'); setBusy(false); });
     sky.onHover(function (id) { live.current.preview(id || null, true); });
-    sky.onPick(function (id) { live.current.open(id, { tab: 'daily' }); });
+    sky.onPick(function (id) { live.current.pick(id); });
     sky.onGesture(function () { live.current.gestured(); });
     sky.onCast(function () { live.current.cast(); });
+    sky.onBlank(function () { live.current.blank(); });
     sky.grade(!dark);
     sky.scrim(homeBg(el));
     setGl('ok');
@@ -537,6 +562,9 @@ function HomeView(props) {
     if (m.view !== 'home') {
       setHoverId(null);
       setMenuId(null);
+      /* 离开首页：手上的课收掉，回来不留着上一次的结果 */
+      if (castRun.current) castRun.current();
+      setCast(null);
       if (!sky) return undefined;
       return uiLater(function () { if (skyRef.current === sky) sky.show(false); }, HOME_SKY_OFF_MS);
     }
@@ -596,9 +624,8 @@ function HomeView(props) {
   const tags = model.rows.map(function (row) {
     return h(HomeTag, {
       key: (flat ? 'flat:' : 'sky:') + row.id, row: row, flat: flat,
-      on: hoverId === row.id, menu: menuId === row.id,
-      onPreview: preview, onMenu: setMenu,
-      onOpen: function (id) { homeOpen(id, { tab: 'daily' }); }
+      on: hoverId === row.id, focus: !!focusRow && focusRow.id === row.id, menu: menuId === row.id,
+      onPreview: preview, onMenu: setMenu, onPick: homePick
     });
   });
 
@@ -625,7 +652,8 @@ function HomeView(props) {
         h('input', {
           type: 'text', name: 'zp-home-ask', value: ask, 'aria-label': t('homeAskLabel'), placeholder: t(castDone ? 'homeCastPlaceholder' : 'homeAskPlaceholder'),
           autoComplete: 'off', enterKeyHint: 'send',
-          onChange: function (ev) { setAsk(ev.target.value); }
+          onChange: function (ev) { setAsk(ev.target.value); },
+          onKeyDown: function (ev) { if (ev.key === 'Escape' && castDone) castClose(); }
         }),
         h(ModelChip, { compact: true }),
         h('button', { className: 'zp-send', type: 'submit', title: t('homeSend'), 'aria-label': t('homeSend') }, h(Icon, { name: 'send' }))),
@@ -652,7 +680,12 @@ function HomeView(props) {
     className: 'zp-home', ref: sectionRef,
     'data-busy': busy ? '' : undefined, 'data-onboarding': onboarding ? '' : undefined, 'data-nogl': flat ? '' : undefined
   },
-  h('div', { className: 'zp-sky', 'data-region': 'HOME_SKY' },
+  /* 没有 3D 时，点静态星图那一块的空白处也回到平常的样子（有 3D 时由场景通知，容器不接 click：
+     拖动、点星球之后浏览器也会补一个 click） */
+  h('div', {
+    className: 'zp-sky', 'data-region': 'HOME_SKY',
+    onClick: flat ? function (ev) { if (!homeInTag(ev && ev.target)) homeBlank(); } : undefined
+  },
     /* 画布的家：sky.js 把 canvas 放进来，React 不管它里面的东西 */
     h('div', { key: 'host', ref: hostRef, hidden: flat, 'aria-hidden': true }),
     h('div', { key: 'reticle', className: 'zp-reticle', ref: reticleRef, 'aria-hidden': true }),
