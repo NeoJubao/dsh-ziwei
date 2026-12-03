@@ -29,21 +29,34 @@
 每个任务：先写失败的断言 → `node verify/ui-v6.mjs` 确认失败 → 实现 → 自检通过 → `node build.mjs && node verify/all.mjs` 全绿 → 提交。
 
 ### 任务 1：选中和进入
-- [ ] 断言（`ui-v6-store.mjs`）：`focusChart` 设聚焦、写 `lastChart`、不改 `openedAt`、示例盘不记、再建 store 聚焦它
-- [ ] 断言（`ui-v6-home.mjs`）：spec §3.1（两张盘、一张盘、引导问答、飞入途中）和 §3.4
-- [ ] `26-store.js`、`60-home.js`、`60-home.json`、`60-home.css`
+- [x] 断言（`ui-v6-store.mjs`）：`focusChart` 设聚焦、写 `lastChart`、不改 `openedAt`、示例盘不记、再建 store 聚焦它
+- [x] 断言（`ui-v6-home.mjs`）：spec §3.1（两张盘、一张盘、引导问答、飞入途中）和 §3.4
+- [x] `26-store.js`、`60-home.js`、`60-home.json`、`60-home.css`
 
 ### 任务 2：恢复默认
-- [ ] 断言（`ui-v6-sky.mjs`、`ui-v6-home.mjs`）：spec §3.3
-- [ ] `sky.js` 的 `onBlank`；首页的点空白、Esc、离开首页
+- [x] 断言（`ui-v6-sky.mjs`、`ui-v6-home.mjs`）：spec §3.3
+- [x] `sky.js` 的 `onBlank`；首页的点空白、Esc、离开首页
 
 ### 任务 3：命盘连线
-- [ ] `70-chart.css`：牌子半透明、去掉毛玻璃；预览壳里看深色和浅色，调到线看得见、字清楚
+- [x] `70-chart.css`：牌子半透明、去掉毛玻璃；预览壳里看深色和浅色，调到线看得见、字清楚
 
 ### 任务 4：收尾
-- [ ] 起课 spec 里跟着改的两处、`CHANGELOG.md`、`README.md`
-- [ ] 预览壳：两张盘的选中和进入、点空白、连线；浅色和深色、窄中宽
-- [ ] `node verify/pack.mjs`、`node scripts/audit-ui.mjs --profile v6`
+- [x] 起课 spec 里跟着改的两处、`CHANGELOG.md`、`README.md`
+- [x] 预览壳：两张盘的选中和进入、点空白、连线；浅色和深色、窄中宽
+- [x] `node verify/pack.mjs`、`node scripts/audit-ui.mjs --profile v6`
+
+## 执行记录（2026-12-03）
+
+- 任务 1、2 合成一个提交（两处都改 `60-home.js` 和同一份自检，拆开要逐块挑），任务 3 一个提交；每次提交前
+  `node build.mjs && node verify/all.mjs` 全绿（v6 界面 1829 条）。
+- 预览壳里看过的（Chrome，真实 WebGL）：
+  - 两张盘：在画布上点没选中的星球 → 状态句、名字的标记、按钮说明都换，不进命盘，`lastChart` 写了，刷新后默认还是它；
+    双击另一颗 → 进入它的流日。
+  - 起课出结果后点画布空白处 → 收掉；课在演的时候点 → 不打断；拖动之后（浏览器补的那个 click）→ 不收。
+  - 没有 3D：点另一张盘的名字 → 换聚焦、结果还在、输入框里的盘名跟着换；点静态星图 → 收掉；输入框里按 Esc → 收掉。
+  - 命盘页：深色和浅色各选一个宫，三条连线全程看得见，牌子底下那一段淡一些，字在上面。
+- 同一晚还改了显示名：「紫微斗数 Pro」→「紫微斗数」（侧栏入口、Plugins 页的描述、现行文档；本机记录的键不动）。
+- 没有看过的：真实 DSH；触屏上的双击；窄档的命盘页（那里格局在左栏，牌子小，没有专门截图）。
 
 ## 审查重点
 

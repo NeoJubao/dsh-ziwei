@@ -36,7 +36,7 @@ official DeepSeek product.
 v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/specs/2026-11-19_v6-redesign.md)，
 设计稿在 [docs/design/v6-prototype/](docs/design/v6-prototype/)）：
 
-- **首页**：3D 星图，最近打开的几张命盘是星图上的星，点一颗就进这张盘；没有 WebGL 或在设置里关掉时换成静态星图。
+- **首页**：3D 星图，最近打开的几张命盘是星图上的星。点一颗是选中它（换成默认的盘），再点一下进入；没有 WebGL 或在设置里关掉时换成静态星图。
 - **新建命盘**：首页的引导问答一问一答地填生辰，也能打开表单直接填。
 - **起课**：长按首页中间的紫微天仪，或点「起一课」，按此刻的农历月、日、时辰起一课小六壬；可以带着这一课和聚焦的那张盘去问紫微师。
 - **命盘页**：一屏放完；顶栏切本命 / 大限 / 流年 / 流月 / 流日，左栏是时间卡和宫位卡，右边是盘面。
@@ -60,15 +60,15 @@ v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/
 
 **本命盘工作台**：确定性排盘 + 左栏命主信息 / 命盘库，右侧十二宫与宫位详情。
 
-![紫微斗数 Pro 在 DSH 宿主中的本命盘工作台](docs/assets/screenshot-light.png)
+![紫微斗数在 DSH 宿主中的本命盘工作台](docs/assets/screenshot-light.png)
 
 **紫微师 · 直接聊**：命盘自动带入，用已配置的模型回答；示例问「这个大限要注意什么」。
 
 ![紫微师直接聊：命盘自动带入，回答大限问题](docs/assets/screenshot-ai.png)
 
-**侧栏入口**（DSH 左侧栏中的「紫微斗数 Pro」）：
+**侧栏入口**（DSH 左侧栏中的「紫微斗数」；下图是改名之前截的，图上还是旧名「紫微斗数 Pro」）：
 
-![DSH 侧栏中的紫微斗数 Pro 入口](docs/assets/screenshot-sidebar.png)
+![DSH 侧栏中的紫微斗数入口](docs/assets/screenshot-sidebar.png)
 
 > 深色主题与四档宽度的渲染预览见 [docs/design/assets/](docs/design/assets/)；
 > 截图规范见 [docs/assets/README.md](docs/assets/README.md)。

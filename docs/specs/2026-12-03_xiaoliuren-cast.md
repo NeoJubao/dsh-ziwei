@@ -4,6 +4,7 @@
 - Issue：无
 - 计划：[docs/plans/2026-12-03_xiaoliuren-cast-plan.md](../plans/2026-12-03_xiaoliuren-cast-plan.md)
 - 分支：`feat/xiaoliuren-cast`
+- 后续：[2026-12-03_home-select-polish.md](2026-12-03_home-select-polish.md) 改了本文的两处（点星球先选中再进入；离开首页就收掉结果，不再补全后留着），以那一份为准。
 - 叫法：界面上把首页中间那座仪器叫「紫微天仪」（Neo，2026-12-03）。本文里写「浑天仪」的地方指的是同一个东西，代码注释沿用旧叫法。
 
 ## 1. Intent
