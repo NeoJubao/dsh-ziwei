@@ -362,14 +362,14 @@ export default async function homeChecks(t) {
     rt.unmount();
   }
   {
-    /* 长按浑天仪（场景通知 onCast）；结果在的时候再长按一次是重演 */
+    /* 长按紫微天仪（场景通知 onCast）；结果在的时候再长按一次是重演 */
     const sky = fakeSky();
     const env = fresh({ sky });
     const { store, rt, timers } = env;
     store.addChart(GOLDEN, '甲');
     env.mount(); timers.runAll(); rt.flush();
     sky.cb.onCast(); rt.flush();
-    eq('长按浑天仪：和点「起一课」一样，演完显示结果', [sky.count('cast'), castParts(env).name], [1, '大安上上']);
+    eq('长按紫微天仪：和点「起一课」一样，演完显示结果', [sky.count('cast'), castParts(env).name], [1, '大安上上']);
     sky.cb.onCast(); rt.flush();
     eq('结果在的时候再长按：再演一次，同一个时辰还是这一课', [sky.count('cast'), castParts(env).name], [2, '大安上上']);
     /* 结果在的时候快捷项那一行是「细说」「收起」，没有「排一张新盘」；引导还可能因为删掉最后一张盘而开始，这里用测试接口直接开始 */
