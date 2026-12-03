@@ -479,7 +479,9 @@
   background: radial-gradient(80% 70% at 50% 30%, color-mix(in srgb, var(--zp-zi) 10%, transparent), transparent 70%), var(--zp-raised);
   text-align: center;
 }
-/* 字都在这块牌子上：它盖在连线（z-index: 0）上面，线从牌子下面穿过，不压在字上 */
+/* 字都在这块牌子上：它盖在连线（z-index: 0）上面，线从牌子下面穿过，不压在字上。
+   牌子是半透明的、不加毛玻璃：格局搬进中宫之后牌子几乎占满中宫，不透的话三方四正的连线整段被盖住
+   （2026-12-03 真机反馈）。线在牌子底下淡一些，字在线上面，照样清楚。 */
 .zp-plate {
   position: relative;
   z-index: 1;
@@ -494,10 +496,8 @@
   overflow: hidden;
   border: 1px solid var(--zp-line);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--zp-surface) 90%, transparent);
+  background: color-mix(in srgb, var(--zp-surface) 58%, transparent);
   box-shadow: 0 8px 24px -16px rgba(0, 0, 0, .5);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 .zp-nm {
   display: flex;
@@ -557,13 +557,13 @@
 .zp-lines path {
   fill: none;
   stroke: var(--zp-gold);
-  stroke-width: 1.2;
-  stroke-opacity: .75;
+  stroke-width: 1.5;
+  stroke-opacity: .9;
   stroke-dasharray: 1600;
   stroke-dashoffset: 1600;
   animation: zp-draw 300ms ease forwards;
 }
-.zp-lines path.zp-dash { stroke-dasharray: 4 5; stroke-dashoffset: 0; stroke-opacity: .6; animation: none }
+.zp-lines path.zp-dash { stroke-dasharray: 4 5; stroke-dashoffset: 0; stroke-opacity: .8; animation: none }
 .zp-lines.zp-still path { stroke-dashoffset: 0; animation: none }
 .zp-lines circle { fill: var(--zp-gold) }
 @keyframes zp-draw { to { stroke-dashoffset: 0 } }
