@@ -14,8 +14,8 @@ import vm from 'node:vm';
 import { THREE_SHA384 } from '../build.mjs';
 import { loadBundle } from './client-harness.mjs';
 
-const API = ['setPlanets', 'focus', 'hover', 'layers', 'onHover', 'onPick', 'onGesture', 'onLost', 'grade', 'scrim', 'show', 'replay',
-  'dive', 'rise', 'birth', 'resize', 'park', 'reopen', 'isDead', 'dispose'];
+const API = ['setPlanets', 'focus', 'hover', 'layers', 'onHover', 'onPick', 'onGesture', 'onLost', 'onCast', 'grade', 'scrim', 'show', 'replay',
+  'dive', 'rise', 'birth', 'cast', 'resize', 'park', 'reopen', 'isDead', 'dispose'];
 
 export default async function sky(t) {
   const { ok, section } = t;
@@ -75,6 +75,17 @@ export default async function sky(t) {
     stub.dispose(); stub.dispose();
   } catch (e) { threw = e; }
   ok('空实现里 dive / birth 仍然回调，dispose 可以调两次', !threw && dove && born, threw && threw.message);
+  /* 起课：没有动画可演时，四下回调立即依次到（首页靠它们把结果一步步显示出来） */
+  const beats = [];
+  let castErr = null;
+  try {
+    const again = api.create(fakeCanvas, {});
+    again.onCast(() => {});
+    again.cast({ tint: '#4ade80' }, (k) => { beats.push(k); });
+    again.cast(null);
+    again.cast({}, null);
+  } catch (e) { castErr = e; }
+  ok('空实现里 cast 依次回调 1、2、3、4；不给回调也不抛错', !castErr && beats.join(',') === '1,2,3,4', castErr ? castErr.message : 'beats: ' + beats.join(','));
   ok('空实现报告自己不可用（isDead）', stub.isDead() === true);
 
   /* 停放的入口对不可用的场景是空操作 */

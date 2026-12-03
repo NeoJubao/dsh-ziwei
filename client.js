@@ -1741,7 +1741,10 @@ function createSky(T, canvas, opts) {
   opts = opts || {};
   const noop = function () {};
   /* 没有 WebGL 时返回这个：接口齐全，全是空操作；dive / birth 仍然回调，调用方的流程不会卡住 */
+  /* 起课没有动画可演时（空实现、减弱动效、场景停着）：四下回调立即依次到，调用方照样一步步把结果显示出来 */
+  const beatsNow = function (onBeat) { if (typeof onBeat === 'function') for (let k = 1; k <= 4; k++) onBeat(k); };
   const stub = { ok: false, introMs: 0, setPlanets: noop, focus: noop, hover: noop, dive: function (id, col, cb) { if (cb) cb(); }, rise: noop, birth: function (id, cb) { if (cb) cb(); },
+    cast: function (o, onBeat) { beatsNow(onBeat); }, onCast: noop,
     grade: noop, scrim: noop, show: noop, replay: noop, layers: noop, onHover: noop, onPick: noop, onGesture: noop, onLost: noop, resize: noop, park: noop, reopen: noop, isDead: function () { return true; }, dispose: noop };
   if (!T || !canvas) return stub;
   /* 上下文自己建，建不出来就安静地退回：不指定 powerPreference（不强行唤醒独显）；只有软件渲染时宁可不要 3D */
@@ -2026,20 +2029,22 @@ void main(){ float r = length(gl_PointCoord - 0.5)*2.0; float core = smoothstep(
   beads.frustumCulled = false; beads.renderOrder = 3; arm.add(beads);
 
   /* ---------- 紫微星 ---------- */
-  const starU = { uTime: U.uTime, uDay: U.uDay, uStar: { value: 0 } };
+  /* uTint / uTintK：起课出结果时那一下闪光带的颜色和程度（见 cast） */
+  const starU = { uTime: U.uTime, uDay: U.uDay, uStar: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uTintK: { value: 0 } };
   const core = new T.Mesh(new T.SphereGeometry(0.165, 48, 32), new T.ShaderMaterial({ uniforms: starU,
     vertexShader: 'varying vec3 vObj, vN, vV; void main(){ vObj = position; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
-    fragmentShader: `uniform float uTime, uDay, uStar; varying vec3 vObj, vN, vV; ${NOISE}
+    fragmentShader: `uniform float uTime, uDay, uStar, uTintK; uniform vec3 uTint; varying vec3 vObj, vN, vV; ${NOISE}
 void main(){ vec3 p = normalize(vObj); float n = fbm(p*3.4 + vec3(0.0, uTime*0.11, 0.0)), g = fbm(p*8.0 + vec3(uTime*0.17));
   float ndv = max(dot(normalize(vN), normalize(vV)), 0.0);
   vec3 hot = mix(vec3(1.0, 0.97, 0.92), vec3(0.80, 0.69, 1.0), smoothstep(0.36, 0.70, n));
   vec3 col = hot*(4.0 + 6.0*g*g)*(0.45 + 0.55*ndv) + vec3(0.62, 0.42, 1.0)*pow(1.0 - ndv, 1.5)*5.0;
   col = mix(col, vec3(1.0, 0.95, 0.86)*(3.4 + 2.4*g), uDay*0.75);
+  col = mix(col, uTint*dot(col, vec3(0.3333))*1.2, uTintK);
   gl_FragColor = vec4(col*uStar, 1.0); }` }));
   scene.add(core);
   const corona = new T.Mesh(new T.PlaneGeometry(9.5, 9.5), glow(new T.ShaderMaterial({ uniforms: starU,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv - 0.5; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime, uDay, uStar; varying vec2 vUv; ${NOISE}
+    fragmentShader: `uniform float uTime, uDay, uStar, uTintK; uniform vec3 uTint; varying vec2 vUv; ${NOISE}
 void main(){ float r = length(vUv)*2.0, a = atan(vUv.y, vUv.x);
   float fall = max(1.0 - r, 0.0);
   float core = exp(-r*r*190.0)*2.4;
@@ -2050,6 +2055,7 @@ void main(){ float r = length(vUv)*2.0, a = atan(vUv.y, vUv.x);
   float dg = exp(-abs(vUv.x - vUv.y)*190.0)*exp(-length(vUv)*13.0) + exp(-abs(vUv.x + vUv.y)*190.0)*exp(-length(vUv)*13.0);
   vec3 white = vec3(1.0, 0.97, 0.93), vio = mix(vec3(0.60, 0.44, 1.0), vec3(1.0, 0.86, 0.66), uDay), au = vec3(1.0, 0.72, 0.36);
   vec3 c = white*core + mix(vio, white, exp(-r*7.0))*halo + mix(au, vio, 0.35)*rays*0.55 + white*(sp*1.1 + dg*0.35);
+  c = mix(c, mix(uTint, white, exp(-r*9.0))*dot(c, vec3(0.3333))*1.3, uTintK);
   gl_FragColor = vec4(c*uStar*mix(1.0, 0.5, uDay), 0.0); }` })));
   corona.renderOrder = 5; scene.add(corona);
   /* 体积光的光源：只进遮挡通道，被环和星球切成一束一束的 */
@@ -2261,6 +2267,12 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
   const inKeep = p => !!keep && p.sx > keep.l - 30 && p.sx < keep.r + 30 && p.sy + p.sr > keep.t - 6 && p.sy - p.sr < keep.b;
   let cbHover = noop, cbPick = noop, cbGesture = noop, cbLost = noop;
   let anim = null, flash = 0, flashCol = new T.Color(1, 1, 1);
+  /* 起课。长按浑天仪满 HOLD_MS 再松手 → 通知首页（cbCast）；首页算出结果后调 cast() 让场景演出来。
+     hold = 按在浑天仪上、还没松手也没拖开；charge = 蓄力的程度 0–1（只管画面）；armC = 浑天仪在屏幕上的圆（place 每帧算）；
+     casting = 正在演的一课 { t, beat, onBeat, tint }；castK = 闪光里结果色的程度 0–1 */
+  const HOLD_MS = 600, CAST_BEATS = [0.7, 1.2, 1.7, 2.0], CAST_REST = 1.1, CAST_MIN = 0.5, castCol = starU.uTint.value;
+  let hold = null, charge = 0, armC = null, casting = null, castK = 0, cbCast = noop;
+  const inArm = function (x, y) { return !!armC && Math.hypot(x - armC.x, y - armC.y) < armC.r; };
   const outerUsed = () => planets.reduce((m, p) => Math.max(m, orbitR(p.slot)), orbitR(1));
   function refit() {
     const a = VW / VH, tanH = Math.tan(camera.fov * Math.PI / 360), was = portrait; portrait = a < 0.9;
@@ -2277,7 +2289,10 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
   function setHover(id, silent) { if (id === hoverId) return; hoverId = id; canvas.classList.toggle('zp-sky-point', !!id); if (!silent) cbHover(id); }
   on(canvas, 'pointerdown', function (e) {
     if (anim) return; local(e); try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件没有可捕获的指针 */ } pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) { drag = { t: performance.now() }; moved = 0; cam.vt = cam.vp = 0; canvas.classList.add('zp-sky-grab'); } else if (pointers.size === 2) { pinch0 = pinchDist(); drag = null; }
+    if (pointers.size === 1) { drag = { t: performance.now() }; moved = 0; cam.vt = cam.vp = 0; canvas.classList.add('zp-sky-grab');
+      /* 主键按在浑天仪上（没按在星球上）：开始计时。开场还在播、上一课还在演时不算 */
+      hold = !e.button && iT >= 1 && !casting && inArm(mouse.x, mouse.y) && !hit(mouse.x, mouse.y) ? { t: performance.now() } : null;
+    } else if (pointers.size === 2) { pinch0 = pinchDist(); drag = null; hold = null; }
   });
   on(canvas, 'pointermove', function (e) {
     local(e); mouse.inside = true;
@@ -2290,13 +2305,14 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
     const now = performance.now(), dtm = Math.max(8, now - drag.t) / 1000; drag.t = now;
     cam.theta -= dx * 0.0055; cam.phi = clamp(cam.phi + dy * 0.0045, PMIN, PMAX);
     cam.vt = cam.vt * 0.5 + (-dx * 0.0055 / dtm) * 0.5; cam.vp = cam.vp * 0.5 + (dy * 0.0045 / dtm) * 0.5;
-    if (moved > 6) cbGesture();
+    if (moved > 6) { hold = null; cbGesture(); }
   });
   function release(e) {
     if (!pointers.has(e.pointerId)) return; pointers.delete(e.pointerId);
     if (pointers.size) return;
     canvas.classList.remove('zp-sky-grab');
-    if (drag && moved < 6 && !anim) { const h = hit(mouse.x, mouse.y); if (h) cbPick(h.id); else pulse(); }
+    const held = !!hold && e.type !== 'pointercancel' && performance.now() - hold.t >= HOLD_MS; hold = null;
+    if (drag && moved < 6 && !anim) { const h = hit(mouse.x, mouse.y); if (h) cbPick(h.id); else if (held && !casting) cbCast(); else pulse(); }
     if (drag && performance.now() - drag.t > 90) cam.vt = cam.vp = 0;
     drag = null;
   }
@@ -2305,6 +2321,35 @@ void main(){ float trail = pow(1.0 - vT, 7.0); float wave = exp(-pow((uR - uPuls
   on(canvas, 'wheel', function (e) { e.preventDefault(); if (anim) return; cam.zoomT = clamp(cam.zoomT * Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), ZMIN, ZMAX); cbGesture(); }, { passive: false });
   on(canvas, 'dblclick', function () { if (anim) return; cam.zoomT = 1; cam.phi = phiBase(); cam.theta = 0; cam.vt = cam.vp = 0; });
   function pulse() { if (reduce) return; U.uPulse.value = 0; gim.forEach((g, i) => { g.kick += (i % 2 ? -1 : 1) * (0.9 + i * 0.35); }); starKick = 1; }
+  /* 触屏上长按会弹出系统菜单：按在浑天仪上蓄力时不要它 */
+  on(canvas, 'contextmenu', function (e) { if (hold || charge > 0.05) e.preventDefault(); });
+
+  /* ---------- 演一课 ----------
+     外面三个环由外到内依次归位（转到和盘面共面），对应月、日、时三步，每归位一个回调一次；第四下最里面的环也归位，
+     中心星闪一下、放出波纹；停一会儿再放开，各环接着转。环是一层套一层的，所以由外到内归位，每一个停下时都落在盘面上。
+     归位的终点：顺着这个环在转的方向（偶数号正转、奇数号反转，和 pulse 的拨法一致），下一个 π 的整数倍，至少再转 CAST_MIN。 */
+  function castTarget(g, i) {
+    const cur = g.a0 + g.ang, to = i % 2 ? Math.floor((cur - CAST_MIN) / Math.PI) * Math.PI : Math.ceil((cur + CAST_MIN) / Math.PI) * Math.PI;
+    return { ang: to - g.a0, travel: Math.abs(to - cur) };
+  }
+  function stepCast() {
+    const c = casting;
+    /* 转得远的早一点开始收，每个环都在自己那一下的时刻停稳 */
+    for (let i = c.beat; i < 4; i++) { const g = gim[i]; if (g.lock) continue; const left = CAST_BEATS[i] - c.t, tg = castTarget(g, i);
+      if (left <= 0.34 + 0.16 * tg.travel) g.lock = { from: g.ang, to: tg.ang, t: 0, dur: Math.max(left, 0.2) }; }
+    while (casting === c && c.beat < 4) { const lk = gim[c.beat].lock; if (!lk || lk.t < lk.dur) break;
+      c.beat++; if (c.beat === 4) { starKick = 1.6; U.uPulse.value = 0; } c.onBeat(c.beat); }
+    if (casting === c && c.beat >= 4 && c.t > CAST_BEATS[3] + CAST_REST) endCast(true);
+  }
+  /* 放开各环。resume：演完了，轻轻拨一下接着转；否则是中途作废（飞入、停放），不再回调 */
+  function endCast(resume) { casting = null; gim.forEach((g, i) => { if (!g.lock) return; g.ang = g.lock.from + (g.lock.to - g.lock.from) * easeOut(g.lock.t / g.lock.dur); g.lock = null; if (resume) g.kick += (i % 2 ? -1 : 1) * 0.3; }); }
+  function startCast(o, onBeat) {
+    if (reduce || dead || lost || casting || anim || iT < 1 || !canRun()) { beatsNow(onBeat); return; }
+    let tint = 0;
+    if (o && o.tint) { try { castCol.set(o.tint).convertSRGBToLinear(); const mx = Math.max(castCol.r, castCol.g, castCol.b); if (mx > 0) { castCol.multiplyScalar(1 / mx); tint = 1; } } catch (e) { tint = 0; } }
+    kick(); casting = { t: 0, beat: 0, onBeat: typeof onBeat === 'function' ? onBeat : noop, tint: tint };
+    gim.forEach((g, i) => { g.kick += (i % 2 ? -1 : 1) * 1.4; });
+  }
 
   /* ---------- 渲染目标与后期 ---------- */
   let rtScene = null, rtOcc = null, rtRays = null; const dn = [], up = []; const LV = 6;
@@ -2392,15 +2437,25 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
     scene.fog.near = mix(5000, cam.D * 0.72, day); scene.fog.far = mix(10000, cam.D * 3.0, day); U.uHaze.value.set(cam.D * 0.78, cam.D * 2.5);
     lamp.intensity = mix(2.4, 0.9, day); keyL.intensity = mix(1.5, 0.9, day); rimL.intensity = mix(1.3, 0.35, day); fillL.intensity = mix(0.55, 0.3, day); gold.envMapIntensity = mix(2.1, 1.3, day); brass.envMapIntensity = mix(1.6, 1.1, day);
     cu.uExp.value = 1.0; cu.uBloom.value = mix(0.16, 0.075, day); cu.uRays.value = mix(0.62, 0.24, day); cu.uVig.value = mix(0.5, 0.2, day);
-    cu.uRayCol.value.setRGB(mix(0.86, 1.0, day), mix(0.76, 0.93, day), mix(1.0, 0.82, day));
+    cu.uRayCol.value.setRGB(mix(0.86, 1.0, day), mix(0.76, 0.93, day), mix(1.0, 0.82, day)); if (castK > 0) cu.uRayCol.value.lerp(castCol, castK * 0.7);
     mPre.uniforms.uThr.value = HDR ? mix(0.95, 1.3, day) : mix(0.7, 0.97, day); mPre.uniforms.uKnee.value = mix(0.5, 0.1, day);
     /* 紫微星点亮 */
     starKick *= Math.exp(-dt * 2.6);
-    starU.uStar.value = sstep(0.04, 0.34, iT) * (1 + 1.5 * Math.exp(-Math.pow((iT - 0.3) / 0.075, 2)) * (iT < 1 ? 1 : 0)) * (1 + 0.5 * starKick) * (1 + 0.035 * Math.sin(time * 1.7));
+    /* 起课：按住时蓄力（环越转越快、星越来越亮），松手或拖开就退；出结果那一下闪光带结果色，随后退掉 */
+    const chT = hold && !reduce ? sstep(0.16, HOLD_MS / 1000, (performance.now() - hold.t) / 1000) : 0;
+    charge += (chT - charge) * (1 - Math.exp(-dt * (chT > charge ? 16 : 4)));
+    if (casting) { casting.t += dt; stepCast(); }
+    const tkT = casting && casting.beat >= 4 && casting.t < CAST_BEATS[3] + CAST_REST - 0.3 ? 0.8 * casting.tint : 0;
+    castK += (tkT - castK) * (1 - Math.exp(-dt * (tkT > castK ? 12 : 1.8))); if (castK < 0.002 && !tkT) castK = 0;
+    starU.uTintK.value = castK;
+    starU.uStar.value = sstep(0.04, 0.34, iT) * (1 + 1.5 * Math.exp(-Math.pow((iT - 0.3) / 0.075, 2)) * (iT < 1 ? 1 : 0)) * (1 + 0.5 * starKick) * (1 + 0.45 * charge) * (1 + 0.035 * Math.sin(time * 1.7));
     if (U.uPulse.value >= 0) { U.uPulse.value += dt; if (U.uPulse.value > 4) U.uPulse.value = -100; }
     /* 环：从一张平盘慢慢张开，之后各自绕自己的轴转 */
     const open = easeOut((iT - 0.16) / 0.62);
-    gim.forEach(g => { g.kick *= Math.exp(-dt * 1.1); if (!reduce) g.ang += (g.w + g.kick) * dt; const a = (g.a0 + g.ang) * open; if (g.axisX) g.g.rotation.x = a; else g.g.rotation.z = a; });
+    gim.forEach((g, i) => { g.kick *= Math.exp(-dt * 1.1);
+      if (g.lock) { g.lock.t = Math.min(g.lock.dur, g.lock.t + dt); g.ang = g.lock.from + (g.lock.to - g.lock.from) * easeOut(g.lock.t / g.lock.dur); }
+      else if (!reduce) g.ang += (g.w + g.kick + (i % 2 ? -1 : 1) * charge * 2.6) * dt;
+      const a = (g.a0 + g.ang) * open; if (g.axisX) g.g.rotation.x = a; else g.g.rotation.z = a; });
     /* 相机 */
     if (!drag) { cam.theta += cam.vt * dt; cam.phi = clamp(cam.phi + cam.vp * dt, PMIN, PMAX); }
     const damp = Math.exp(-dt * 2.6); cam.vt *= damp; cam.vp *= damp;
@@ -2479,6 +2534,8 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
   function place() {
     if (keepEl && ++keepAge > 20) { keepAge = 0; const a = keepEl.getBoundingClientRect(), b = canvas.getBoundingClientRect(); keep = a.width ? { l: a.left - b.left, r: a.right - b.left, t: a.top - b.top, b: a.bottom - b.top } : null; }
     v3.set(0, 0, 0).project(camera); const scx = (v3.x * 0.5 + 0.5) * VW, scy = (-v3.y * 0.5 + 0.5) * VH, svz = v3.set(0, 0, 0).sub(camera.position).dot(fwd), sR = 2.1 * (VH / 2) / (Math.tan(camera.fov * Math.PI / 360) * Math.max(svz, 0.1));
+    /* 浑天仪在屏幕上占的圆（最外一圈活动环，半径 1.7）：长按起课按它判断；太小时至少给 40px */
+    armC = svz > 0.1 ? { x: scx, y: scy, r: Math.max(40, sR * 0.81) } : null;
     planets.forEach(p => { if (!p.tag) return; const on = p.vz > 0 && p.appear > 0.6 && p.sx > -80 && p.sx < VW + 80 && !inKeep(p); let dim = 1;
       if (on && p.id !== hoverId && p.vz > svz && Math.hypot(p.sx - scx, p.sy + p.sr + 20 - scy) < sR * 0.92) dim = 0.16;
       if (on) planets.forEach(q => { if (q !== p && q.vz > 0 && (q.vz < p.vz || q.id === hoverId) && p.id !== hoverId && ((Math.abs(q.sx - p.sx) < (portrait ? 72 : 104) && Math.abs((q.sy + q.sr) - (p.sy + p.sr)) < (portrait ? 36 : 46)) || Math.hypot(q.sx - p.sx, q.sy - (p.sy + p.sr * (p.ring ? 1.6 : 1) + 24)) < q.sr + (portrait ? 14 : 26))) dim = 0.16; });
@@ -2504,8 +2561,9 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
     if (dead) return;
     want = false; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     pointers.clear(); drag = null; anim = null; flash = 0; cam.offK = 1; cam.tgt.set(0, 0, 0); cam.zoom = cam.zoomT;
+    hold = null; charge = 0; castK = 0; starU.uTintK.value = 0; if (casting) endCast(false);
     tagLayer = reticle = keepEl = null; keep = null; planets.forEach(function (p) { p.tag = null; });
-    cbHover = cbPick = cbGesture = cbLost = noop; hoverId = null;
+    cbHover = cbPick = cbGesture = cbLost = cbCast = noop; hoverId = null;
     canvas.classList.remove('zp-sky-point', 'zp-sky-grab');
     dropTargets();
   }
@@ -2539,11 +2597,14 @@ void main(){ vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 ca = cc*r2*0.006;
     hover: function (id) { if (dead) return; setHover(id || null, true); poke(); },
     layers: function (tags, ret, col) { if (dead) return; tagLayer = tags || null; reticle = ret || null; keepEl = col || null; keep = null; keepAge = 99; if (tagLayer) bindTags(); poke(); },
     onHover: function (fn) { cbHover = fn || noop; }, onPick: function (fn) { cbPick = fn || noop; }, onGesture: function (fn) { cbGesture = fn || noop; }, onLost: function (fn) { cbLost = fn || noop; },
+    /* 起课：onCast = 长按浑天仪松手时通知；cast(o, onBeat) = 把算好的一课演出来，o.tint 是结果色（CSS 颜色，可以不给），
+       onBeat(1|2|3) 是月、日、时三个环各自归位的时刻，onBeat(4) 是出结果那一下。没有动画可演时四下立即依次回调 */
+    onCast: function (fn) { cbCast = fn || noop; }, cast: startCast,
     grade: function (day, instant) { dayT = day ? 1 : 0; if (instant || reduce) U.uDay.value = dayT; poke(); },
     scrim: function (css) { try { scrimCol = css ? new T.Color(css) : null; } catch (e) { scrimCol = null; } poke(); },
     show: function (on) { if (dead) return; want = !!on; if (on) { resize(); poke(); } else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },
     replay: function () { if (reduce || dead) return; kick(); iT = 0; U.uDay.value = 0; cam.theta = 0; cam.phi = phiBase(); cam.zoom = cam.zoomT = 1; },
-    dive: function (id, col, cb) { const p = byId(id); if (!p || reduce || dead || lost || !canRun()) { if (cb) cb(); return; } kick(); setHover(null, true); flashCol.set(col); pointers.clear(); drag = null; anim = { kind: 'dive', t: 0, dur: 1.3, p: p, t0: cam.tgt.clone(), z0: cam.zoom, cb: cb }; },
+    dive: function (id, col, cb) { const p = byId(id); if (!p || reduce || dead || lost || !canRun()) { if (cb) cb(); return; } kick(); setHover(null, true); flashCol.set(col); pointers.clear(); drag = null; hold = null; if (casting) endCast(false); anim = { kind: 'dive', t: 0, dur: 1.3, p: p, t0: cam.tgt.clone(), z0: cam.zoom, cb: cb }; },
     rise: function (id, col) { if (dead) return; if (reduce || lost) { flash = 0; poke(); return; } kick(); const p = byId(id); flashCol.set(col); flash = 1; cam.offK = 0; if (p) { p.orbit.updateMatrixWorld(true); p.pivot.getWorldPosition(p.world); cam.tgt.copy(p.world); }
       anim = { kind: 'rise', t: 0, dur: 1.5, p: p, t0: new T.Vector3(), z0: p ? p.rad * 4.4 / cam.D : 0.7 }; cam.zoom = anim.z0; },
     birth: function (id, cb) { const p = byId(id); if (!p || reduce || dead || lost || !canRun()) { if (cb) cb(); return; } kick(); p.rK = 0.1; p.appear = 0; pulse(); anim = { kind: 'birth', t: 0, dur: 2.1, p: p, cb: cb }; },
