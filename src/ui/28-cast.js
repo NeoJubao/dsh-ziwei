@@ -73,4 +73,32 @@ function castQuote(cast) {
   };
 }
 
-ZWUI.cast = { castAt: castAt, castView: castView, castQuote: castQuote };
+/* 只发给模型的说明：放在时间卡「本轮聚焦」的位置（请求里问题的最前面），不进对话气泡。
+   这是给模型的规矩，不是界面文字，所以不进字典，和 24-scope 的 scopeRequest 一样直接写中文。
+   里面同时提到「大限」和「流年」：Host 的 buildRequest 按这两个词猜提问意图，两个都在时它不再另加一段聚焦。 */
+const CAST_FOCUS = '【本轮聚焦】命主刚在工作台起了一课小六壬（见下面的引用）。这一课由工作台按起课的时刻算出，以引用为准，不要重算，也不要另起一课。' +
+  '读法：课看这件事眼下的势，命盘看命主这段时间的底子；先读课，再对照文末「当前定位」里的流日和流月，并结合当前大限和流年；' +
+  '课和盘的说法不一致时照实都写出来，不要硬凑成一个结论。';
+const CAST_FOCUS_ASKED = '命主要问的事在引用后面。事情是什么时候的不清楚时，先按眼前说，并在结尾问一句是什么时候的事。';
+const CAST_FOCUS_OPEN = '命主还没说具体想问的事：先用三五句话读这一课和今天的流日，再问命主想问哪件事、大概是什么时候的事；这一轮不展开长文。';
+const CAST_NO_SCOPE = '【当前定位】今天不在这张盘能排的范围里，没有流月和流日可以对照。';
+
+/* 带课提问时交给 store.ask 的 scope：{ contextBlock, focusLine }。
+   contextBlock 是本月的流月和今天的流日两段定位（大限和流年在命盘文本里本来就有）；h 是这张盘今天的运限，
+   排不出来时给一句说明（请求体只在有 contextBlock 时才带 focusLine）。hasQuestion：命主有没有写要问的事。 */
+function castScope(chart, h, when, hasQuestion) {
+  const blocks = [];
+  if (chart && h) {
+    ['monthly', 'daily'].forEach(function (tab) {
+      let r = null;
+      try { r = scopeRequest(chart, h, tab, when); } catch (e) { r = null; }
+      if (r && r.contextBlock) blocks.push(r.contextBlock);
+    });
+  }
+  return {
+    contextBlock: blocks.length ? blocks.join('\n\n') : CAST_NO_SCOPE,
+    focusLine: CAST_FOCUS + (hasQuestion ? CAST_FOCUS_ASKED : CAST_FOCUS_OPEN)
+  };
+}
+
+ZWUI.cast = { castAt: castAt, castView: castView, castQuote: castQuote, castScope: castScope };

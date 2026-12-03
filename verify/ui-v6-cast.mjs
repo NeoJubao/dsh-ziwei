@@ -5,11 +5,16 @@
  * 期望值取自 docs/specs/2026-12-03_xiaoliuren-cast.md §3.1、§3.2、§3.4 的表和例子，写成字面量，不用被测代码重算。
  * 起课用的是时刻，不是生辰；命盘只用黄金用例（1992-05-03 09:30，男，经度 105.97）。
  */
-import { bootRuntime } from './client-harness.mjs';
+import { bootRuntime, settle } from './client-harness.mjs';
 
 const J = (v) => JSON.stringify(v);
 /* 本地钟表时间 → 毫秒（起课读的也是本地时间，所以和时区无关） */
 const at = (y, m, d, hh, mi) => new Date(y, m - 1, d, hh, mi, 0).getTime();
+const GOLDEN = {
+  name: '', calendar: 'solar', year: 1992, month: 5, day: 3, isLeap: false, hour: 9, minute: 30, gender: 'male',
+  longitude: '105.97', city: '', place: '', occupation: '',
+  settings: { yearDivide: 'normal', monthDivide: 'exact', dayDivide: 'current', fixLeap: true }
+};
 const NAMES = ['大安', '留连', '速喜', '赤口', '小吉', '空亡'];
 const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 
@@ -99,4 +104,47 @@ export default async function castChecks(t) {
   ok('引用内容里没有空行（气泡按最后一个空行把引用和问题切开）', !/\n\s*\n/.test(quote.text) && !/】/.test(quote.label));
   eq('个位数的月、日补零', C.castQuote(C.castAt(at(1992, 5, 3, 9, 30))).text.split('\n')[0], '时间：1992-05-03 巳时（农历四月初一）');
   eq('没有课时 castQuote 返回 null', C.castQuote(null), null);
+
+  /* ---------------------------------------------------------------- */
+  section('v6 起课：时钟');
+  const { store } = env;
+  eq('store.nowMs() 是注入的时钟（起课用它，带钟点）', typeof store.nowMs === 'function' && store.nowMs(), at(2026, 12, 3, 17, 11));
+
+  /* ---------------------------------------------------------------- */
+  section('v6 起课：带给紫微师的定位和说明（spec §3.4）');
+  ok('ZWUi.cast 上有 castScope', typeof C.castScope === 'function');
+  if (typeof C.castScope !== 'function') return;
+  const Z = env.win.ZWUi;
+  const entry = store.addChart(GOLDEN, '甲');
+  const chart = store.chartOf(entry);
+  const today = { y: 2026, m: 12, d: 3 };
+  const horo = Z.horoscopeAt(chart, today);
+  const monthly = Z.scopeRequest(chart, horo, 'monthly', today).contextBlock;
+  const daily = Z.scopeRequest(chart, horo, 'daily', today).contextBlock;
+  const open = C.castScope(chart, horo, today, false);
+  const asked = C.castScope(chart, horo, today, true);
+  ok('现成的流月、流日定位各是一段（黄金用例，2026-12-03）', /^【当前定位 · 流月】/.test(monthly) && /^【当前定位 · 流日】公历 2026-12-03/.test(daily));
+  eq('定位：流月一段、流日一段，中间空一行', open.contextBlock, monthly + '\n\n' + daily);
+  const rules = ['【本轮聚焦】', '小六壬', '以引用为准', '不要重算', '不要另起一课', '流日', '流月', '大限', '流年', '照实'];
+  eq('说明写明：课以引用为准、不重算、怎么和盘对照、不一致时照实写', rules.filter((w) => !open.focusLine.includes(w)), []);
+  ok('说明是一行（它后面换行接问题）', !/\n/.test(open.focusLine) && !/\n/.test(asked.focusLine));
+  eq('没写事：多一条先简短读课、再问想问哪件事和大概什么时候', [/想问哪件事/.test(open.focusLine), /什么时候/.test(open.focusLine), /想问哪件事/.test(asked.focusLine)], [true, true, false]);
+  ok('写了事：时间不清楚时按眼前说，并问一句是什么时候的事', /什么时候的事/.test(asked.focusLine) && asked.contextBlock === open.contextBlock);
+  const none = C.castScope(chart, null, today, false);
+  ok('今天排不出运限时：定位说明这一点，说明照带（请求体只在有定位时才带说明）', /^【当前定位】/.test(none.contextBlock) && none.focusLine === open.focusLine);
+
+  /* ---------------------------------------------------------------- */
+  section('v6 起课：带课提问发给 Host 的请求');
+  store.openChart(entry.id, { tab: 'daily', panel: true });
+  const sent = store.ask('这个月适合谈合作吗', { scope: asked, quote });
+  await settle();
+  const call = env.pipe.calls[0];
+  const bubble = '【引用：酉时之课 · 大安】\n' + quote.text + '\n\n这个月适合谈合作吗';
+  eq('store.ask 收现成的定位（{ contextBlock, focusLine }）和引用：发出一次请求', [sent, env.pipe.calls.length], [true, 1]);
+  ok('命盘文本的末尾是流月、流日两段定位', !!call && call.body.chartText.endsWith('\n\n' + asked.contextBlock));
+  eq('问题：说明在最前面，后面是引用和命主的问题', call && call.body.question, asked.focusLine + '\n' + bubble);
+  eq('对话气泡里只有引用和问题，没有说明', store.reading().thread[0], { role: 'user', content: bubble });
+  ok('请求里没有大限、流年的单独聚焦（页签的定位没有被再算一遍）', !!call && !call.body.meta.decadalFocus && !call.body.meta.yearlyFocus);
+  if (call) call.send('done', { text: '答' });
+  await settle();
 }

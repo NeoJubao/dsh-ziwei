@@ -34,7 +34,7 @@
  * 提示（toast）的自动消失从有人订阅时才开始计时：面板被卸载期间任务写完，提示会留到回来的时候。
  *
  * ---------------- 读 ----------------
- *   currentEntry() / currentChart() / horoscope() / todayOf() / keyOf(entry) / entryById(id) / chartOf(entry)
+ *   currentEntry() / currentChart() / horoscope() / todayOf() / nowMs() / keyOf(entry) / entryById(id) / chartOf(entry)
  *   reading(key?) / job(key?) / draft(key?) / readPos(key?)      key 省略时是当前这张盘
  *   api   这个 store 用的存储 API（createStorageApi 的结果；生辰表单草稿等直接用它）
  * ---------------- 命盘库 ----------------
@@ -51,7 +51,8 @@
  *   showToast(text, { error, action, undo })   dismissToast()
  * ---------------- 生成任务（一张盘同一时间只有一个；忙的时候返回 false，不发请求） ----------------
  *   ask(question, { scope, quote }?) → boolean   空问题 = 速览（没有用户气泡）。scope: true 带上当前页签的定位
- *                                    （ZWUI.scopeRequest）；引用默认取 session.quote，按 v5 的格式拼进问题，发出后清掉
+ *                                    （ZWUI.scopeRequest），也可以直接给现成的 { contextBlock, focusLine }（带课提问，
+ *                                    ZWUI.cast.castScope）；引用默认取 session.quote，按 v5 的格式拼进问题，发出后清掉
  *   continueChat() / retryChat() / clearThread()（可撤销）/ startReport() / continueReport() / regenerateReport()
  *   newChat() → boolean          把当前对话存进历史、开一条空的（不删东西，所以不用撤销）；当前对话为空时 false
  *   openChat(id) → boolean       把一条历史取出来作为当前对话；原来的当前对话有消息就先存进历史
@@ -719,7 +720,9 @@ function createStore(deps) {
     const shown = q && (q.label || q.text)
       ? '【引用：' + String(q.label || '') + '】\n' + String(q.text || '') + '\n\n' + (typed || t('quoteAskDefault'))
       : typed;
-    const scope = o.scope ? scopeRequestFor(chartOf(entry), state.session.tab, state.session.when) : null;
+    /* scope：true = 按当前页签现算定位；也可以直接给一份现成的 { contextBlock, focusLine }（带课提问，见 28-cast 的 castScope） */
+    const scope = o.scope && typeof o.scope === 'object' ? o.scope
+      : (o.scope ? scopeRequestFor(chartOf(entry), state.session.tab, state.session.when) : null);
     const ok = runChat(entry, { question: shown, shown: shown, scope: scope });
     if (ok && state.session.quote) patchSessionRaw({ quote: null });
     return ok;
@@ -1092,6 +1095,8 @@ function createStore(deps) {
     subscribe: subscribe,
     api: api,
     todayOf: todayOf,
+    /* 此刻（毫秒）：起课要钟点，todayOf 只到日 */
+    nowMs: function () { return now(); },
     keyOf: keyOf,
     entryById: entryById,
     chartOf: chartOf,
