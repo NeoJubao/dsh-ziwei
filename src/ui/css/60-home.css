@@ -19,7 +19,7 @@
  *         p.zp-date-line.zp-cast-steps > b（X时之课）+ span（月、日、时三步，演到哪步出哪步）
  *         h1.zp-status.zp-cast-name > span > 课名 + em.zp-cast-grade[data-tone]（等级）
  *         p.zp-cast-text                 诀和释义
- *       form.zp-ask > input + button.zp-send, p.zp-hint, div.zp-chips > button.zp-chip
+ *       form.zp-ask > span.zp-ask-ctx（带课提问时：用哪张盘）+ input + button.zp-send, p.zp-hint, div.zp-chips > button.zp-chip
  *     p.zp-gesture                       操作提示，动过一次之后加 zp-gone
  *
  * 标签节点不要设 style：位置由 sky.js 直接写。
@@ -68,6 +68,9 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   flex-direction: column;
   gap: 12px;
   width: min(600px, 100%);
+  /* 这一列是 .zp-home 的 grid 子项：不写 min-width: 0 的话，里面不换行的内容（输入框里的盘名标签）一长，
+     grid 的那一轨就按内容撑开，窄档下整列比面板还宽、发送键被挤出去（2026-12-03 预览壳里量到 460 / 396） */
+  min-width: 0;
   transition: opacity 240ms ease, transform 240ms ease;
 }
 .zp-col button, .zp-col input, .zp-col form { pointer-events: auto }
@@ -193,6 +196,22 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   outline: none;
 }
 .zp-ask input::placeholder { color: var(--zp-ink-3) }
+/* 带课提问时输入框里的小标签：用哪张盘。盘名长了就截断，不挤掉输入的地方 */
+.zp-ask-ctx {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 36%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zp-gold) 14%, transparent);
+  color: var(--zp-gold-text);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: zp-rise 240ms ease both;
+}
 .zp-hint {
   min-height: 18px;
   margin: -4px 0;

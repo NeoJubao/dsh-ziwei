@@ -327,22 +327,25 @@ export default async function homeChecks(t) {
     eq('第二下（日）：显示到第二步', castParts(env).steps, '巳时之课 · 十月 → 赤口 · 十一 → 留连');
     sky.cb.cast(3); rt.flush();
     eq('第三下（时）：三步都在，课名还没出', [castParts(env).steps, castParts(env).name], ['巳时之课 · 十月 → 赤口 · 十一 → 留连 · 巳时 → 大安', null]);
-    eq('没演完时输入框和快捷项照旧', [attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)], ['问紫微师', ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
+    const ctx = () => findByClass(findByClass(env.home(), 'zp-ask')[0], 'zp-ask-ctx').map(text);
+    eq('没演完时输入框和快捷项照旧', [attr(input(), 'placeholder'), ctx(), findByClass(env.home(), 'zp-chip').map(text)], ['问紫微师', [], ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
     sky.cb.cast(4); rt.flush();
     eq('第四下：课名、等级、诀和释义',
       castParts(env),
       { steps: '巳时之课 · 十月 → 赤口 · 十一 → 留连 · 巳时 → 大安', name: '大安上上', grade: ['上上', 'good'], line: '大安事事昌。安稳之象。事情照原来的路子走多半顺当，宜守不宜急。' });
     const h1s = find(env.home(), (n) => n.type === 'h1');
     eq('这时候首页的 h1 是课名，状态句让位', [h1s.length, classesOf(h1s[0]).includes('zp-cast-name'), status().some((x) => x.startsWith(STATUS))], [1, true, false]);
-    eq('输入框的占位文字换了；快捷项的位置换成两个按钮，写明用哪张盘',
-      [attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)], ['带着这一课问紫微师', ['请紫微师结合「甲」细说', '收起']]);
+    eq('输入框里多一枚小标签写明用哪张盘，占位文字换了；快捷项的位置换成两个按钮',
+      [ctx(), attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)], [['结合「甲」'], '带着这一课问紫微师', ['先讲讲这一课', '收起']]);
+    const formKids = findByClass(env.home(), 'zp-ask')[0].children.filter((n) => n && n.type);
+    eq('小标签排在输入框前面，是文字不是按钮', [formKids[0] && formKids[0].type, classesOf(formKids[0]).includes('zp-ask-ctx'), formKids[1] && formKids[1].type], ['span', true, 'input']);
     sky.cb.cast(4); sky.cb.cast(2); rt.flush();
     eq('迟到或重复的回调不会把结果改回去', castParts(env).name, '大安上上');
 
     rt.click(env.byText('收起'));
-    eq('收起：结果块没了，状态句、占位文字、快捷项都回来',
-      [!!castBlock(env), status()[0].startsWith(STATUS), attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)],
-      [false, true, '问紫微师', ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
+    eq('收起：结果块和小标签没了，状态句、占位文字、快捷项都回来',
+      [!!castBlock(env), ctx(), status()[0].startsWith(STATUS), attr(input(), 'placeholder'), findByClass(env.home(), 'zp-chip').map(text)],
+      [false, [], true, '问紫微师', ['看今天', '这十年要注意什么', '起一课', '排一张新盘']]);
     rt.unmount();
   }
   {
@@ -358,7 +361,7 @@ export default async function homeChecks(t) {
     eq('上一课还没演完：再点、再长按都不重复', sky.count('cast'), 1);
     eq('起课时排了一个 3000ms 的保险', timers.delays().includes(3000), true);
     timers.runAll(); rt.flush();
-    eq('场景一直没回调完：到时间直接显示完整的结果', [castParts(env).name, findByClass(env.home(), 'zp-chip').map(text)], ['大安上上', ['请紫微师结合「甲」细说', '收起']]);
+    eq('场景一直没回调完：到时间直接显示完整的结果', [castParts(env).name, findByClass(env.home(), 'zp-chip').map(text)], ['大安上上', ['先讲讲这一课', '收起']]);
     rt.unmount();
   }
   {
@@ -447,11 +450,11 @@ export default async function homeChecks(t) {
     const submit = () => { attr(findByClass(env.home(), 'zp-ask')[0], 'onSubmit')({ preventDefault() {} }); rt.flush(); };
 
     rt.click(env.byText('起一课'));
-    rt.click(env.byText('请紫微师结合「甲」细说'));
+    rt.click(env.byText('先讲讲这一课'));
     await env.settleAll();
     const s1 = store.getState().session;
     const open = C.castScope(chart, horo, today, false);
-    eq('点细说：打开聚焦的盘，流日页签，紫微师打开，发出一次提问', [s1.view, s1.chartId, s1.tab, s1.panelOpen, pipe.calls.length], ['chart', a.id, 'daily', true, 1]);
+    eq('点「先讲讲这一课」：打开聚焦的盘，流日页签，紫微师打开，发出一次提问', [s1.view, s1.chartId, s1.tab, s1.panelOpen, pipe.calls.length], ['chart', a.id, 'daily', true, 1]);
     eq('气泡里是引用加一句默认的问题', store.reading().thread[0], { role: 'user', content: QUOTE + '请先说说这一课。' });
     eq('发给模型的问题：最前面是说明（没写事的那一版），后面是引用和问题', pipe.calls[0].body.question, open.focusLine + '\n' + QUOTE + '请先说说这一课。');
     ok('说明里让紫微师先简短读课、再问想问哪件事', /想问哪件事/.test(pipe.calls[0].body.question));
@@ -497,7 +500,8 @@ export default async function homeChecks(t) {
     env.mount(); timers.runAll(); rt.flush();
     rt.click(env.byText('起一课'));
     eq('今天不在这张盘的范围里也能起课', castParts(env) && castParts(env).name, '大安上上');
-    rt.click(env.byText('请紫微师结合「后来」细说'));
+    eq('小标签写的是聚焦的那张盘', findByClass(env.home(), 'zp-ask-ctx').map(text), ['结合「后来」']);
+    rt.click(env.byText('先讲讲这一课'));
     await env.settleAll();
     const sf = store.getState().session;
     const call = pipe.calls[0];

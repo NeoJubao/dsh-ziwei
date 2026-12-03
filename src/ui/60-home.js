@@ -26,7 +26,8 @@
  * 起课（28-cast.js，小六壬时课）：点「起一课」或长按浑天仪（场景通知 onCast）都走 castNow —— 先按此刻算出这一课，
  * 再让场景演（sky.cast）：它每归位一个环回调一下，结果块就多显示一步，第四下出课名、等级、诀和释义。
  * 课只由时刻决定，场景演不演、演到哪儿都不影响结果；场景没回调完也有保险，到时间直接显示。
- * 结果块在的时候：它顶替状态句；输入框提交和「细说」按钮都带着这一课进聚焦那张盘的紫微师对话（流日页签）。
+ * 结果块在的时候：它顶替状态句；输入框里多一枚写着用哪张盘的小标签；输入框提交和「先讲讲这一课」都带着这一课进
+ * 聚焦那张盘的紫微师对话（流日页签）。
  * 课放在组件自己的状态里，不存盘：同一个时辰里再起一次还是它。
  * ================================================================ */
 
@@ -619,6 +620,8 @@ function HomeView(props) {
       castModel ? homeCastNode(castModel, cast.shown) : null,
       castDone ? null : homeStatusNode(shownRow),
       h('form', { key: 'ask', className: 'zp-ask', onSubmit: submit },
+        /* 带课提问时写明用的是哪张盘（这时状态句让位了，别处看不到盘名）。平时这一格是 null，输入框的位置不变、不会被重建 */
+        castDone ? h('span', { className: 'zp-ask-ctx' }, t('homeCastWith', { name: focusRow.name })) : null,
         h('input', {
           type: 'text', name: 'zp-home-ask', value: ask, 'aria-label': t('homeAskLabel'), placeholder: t(castDone ? 'homeCastPlaceholder' : 'homeAskPlaceholder'),
           autoComplete: 'off', enterKeyHint: 'send',
@@ -627,7 +630,7 @@ function HomeView(props) {
         h(ModelChip, { compact: true }),
         h('button', { className: 'zp-send', type: 'submit', title: t('homeSend'), 'aria-label': t('homeSend') }, h(Icon, { name: 'send' }))),
       castDone ? h('div', { key: 'castacts', className: 'zp-chips' },
-        h('button', { className: 'zp-chip zp-on', type: 'button', onClick: function () { castAsk(''); } }, t('homeCastAsk', { name: focusRow.name })),
+        h('button', { className: 'zp-chip zp-on', type: 'button', onClick: function () { castAsk(''); } }, t('homeCastAsk')),
         h('button', { className: 'zp-chip', type: 'button', onClick: castClose }, t('homeCastClose'))) : h('div', { key: 'chips', className: 'zp-chips' },
         h('button', { className: 'zp-chip', type: 'button', onClick: function () { homeOpen(focusRow.id, { tab: 'daily' }); } }, t('homeChipToday')),
         h('button', {

@@ -2853,7 +2853,8 @@ const DICT = {
     "homeChipDecade": "这十年要注意什么",
     "homeChipCast": "起一课",
     "homeChipNew": "排一张新盘",
-    "homeCastAsk": "请紫微师结合「{name}」细说",
+    "homeCastWith": "结合「{name}」",
+    "homeCastAsk": "先讲讲这一课",
     "homeCastClose": "收起",
     "homeCastPlaceholder": "带着这一课问紫微师",
     "homeTagOpen": "打开{name}的命盘",
@@ -3360,7 +3361,8 @@ const DICT = {
     "homeChipDecade": "What to watch in this decade",
     "homeChipCast": "Cast a reading",
     "homeChipNew": "New chart",
-    "homeCastAsk": "Ask the reader, with {name}'s chart",
+    "homeCastWith": "With {name}'s chart",
+    "homeCastAsk": "Read this one first",
     "homeCastClose": "Dismiss",
     "homeCastPlaceholder": "Ask the reader about this reading",
     "homeTagOpen": "Open {name}'s chart",
@@ -8557,7 +8559,7 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
  *         p.zp-date-line.zp-cast-steps > b（X时之课）+ span（月、日、时三步，演到哪步出哪步）
  *         h1.zp-status.zp-cast-name > span > 课名 + em.zp-cast-grade[data-tone]（等级）
  *         p.zp-cast-text                 诀和释义
- *       form.zp-ask > input + button.zp-send, p.zp-hint, div.zp-chips > button.zp-chip
+ *       form.zp-ask > span.zp-ask-ctx（带课提问时：用哪张盘）+ input + button.zp-send, p.zp-hint, div.zp-chips > button.zp-chip
  *     p.zp-gesture                       操作提示，动过一次之后加 zp-gone
  *
  * 标签节点不要设 style：位置由 sky.js 直接写。
@@ -8606,6 +8608,9 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   flex-direction: column;
   gap: 12px;
   width: min(600px, 100%);
+  /* 这一列是 .zp-home 的 grid 子项：不写 min-width: 0 的话，里面不换行的内容（输入框里的盘名标签）一长，
+     grid 的那一轨就按内容撑开，窄档下整列比面板还宽、发送键被挤出去（2026-12-03 预览壳里量到 460 / 396） */
+  min-width: 0;
   transition: opacity 240ms ease, transform 240ms ease;
 }
 .zp-col button, .zp-col input, .zp-col form { pointer-events: auto }
@@ -8731,6 +8736,22 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   outline: none;
 }
 .zp-ask input::placeholder { color: var(--zp-ink-3) }
+/* 带课提问时输入框里的小标签：用哪张盘。盘名长了就截断，不挤掉输入的地方 */
+.zp-ask-ctx {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 36%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zp-gold) 14%, transparent);
+  color: var(--zp-gold-text);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: zp-rise 240ms ease both;
+}
 .zp-hint {
   min-height: 18px;
   margin: -4px 0;
@@ -11003,7 +11024,8 @@ ZWUI.parts = {
  * 起课（28-cast.js，小六壬时课）：点「起一课」或长按浑天仪（场景通知 onCast）都走 castNow —— 先按此刻算出这一课，
  * 再让场景演（sky.cast）：它每归位一个环回调一下，结果块就多显示一步，第四下出课名、等级、诀和释义。
  * 课只由时刻决定，场景演不演、演到哪儿都不影响结果；场景没回调完也有保险，到时间直接显示。
- * 结果块在的时候：它顶替状态句；输入框提交和「细说」按钮都带着这一课进聚焦那张盘的紫微师对话（流日页签）。
+ * 结果块在的时候：它顶替状态句；输入框里多一枚写着用哪张盘的小标签；输入框提交和「先讲讲这一课」都带着这一课进
+ * 聚焦那张盘的紫微师对话（流日页签）。
  * 课放在组件自己的状态里，不存盘：同一个时辰里再起一次还是它。
  * ================================================================ */
 
@@ -11596,6 +11618,8 @@ function HomeView(props) {
       castModel ? homeCastNode(castModel, cast.shown) : null,
       castDone ? null : homeStatusNode(shownRow),
       h('form', { key: 'ask', className: 'zp-ask', onSubmit: submit },
+        /* 带课提问时写明用的是哪张盘（这时状态句让位了，别处看不到盘名）。平时这一格是 null，输入框的位置不变、不会被重建 */
+        castDone ? h('span', { className: 'zp-ask-ctx' }, t('homeCastWith', { name: focusRow.name })) : null,
         h('input', {
           type: 'text', name: 'zp-home-ask', value: ask, 'aria-label': t('homeAskLabel'), placeholder: t(castDone ? 'homeCastPlaceholder' : 'homeAskPlaceholder'),
           autoComplete: 'off', enterKeyHint: 'send',
@@ -11604,7 +11628,7 @@ function HomeView(props) {
         h(ModelChip, { compact: true }),
         h('button', { className: 'zp-send', type: 'submit', title: t('homeSend'), 'aria-label': t('homeSend') }, h(Icon, { name: 'send' }))),
       castDone ? h('div', { key: 'castacts', className: 'zp-chips' },
-        h('button', { className: 'zp-chip zp-on', type: 'button', onClick: function () { castAsk(''); } }, t('homeCastAsk', { name: focusRow.name })),
+        h('button', { className: 'zp-chip zp-on', type: 'button', onClick: function () { castAsk(''); } }, t('homeCastAsk')),
         h('button', { className: 'zp-chip', type: 'button', onClick: castClose }, t('homeCastClose'))) : h('div', { key: 'chips', className: 'zp-chips' },
         h('button', { className: 'zp-chip', type: 'button', onClick: function () { homeOpen(focusRow.id, { tab: 'daily' }); } }, t('homeChipToday')),
         h('button', {
