@@ -45,6 +45,10 @@
       **没有在真实 DSH 里看过**。要看的：重启 DSH 后在一张没校正的盘上点「重新生成」，报告能不能写完
       （真实模型会不会照新的提示词写，没有实测）；引导确认步的校正开关、生辰表单的「真太阳时」、历史对话列表，
       浅色和深色、窄 / 中 / 宽三档。这一格由作者勾。
+- [ ] **2.2.0 真机走查**：起课的第一版作者在真实 DSH 里用过（2026-12-03）；按反馈改完的这一版（盘名在输入框里、点星球先选中、
+      点空白收起、连线透出来、入口改名）只在本机预览壳和自动断言里验过。要看的：长按紫微天仪起课、两张盘之间选中和进入、
+      点空白处收掉结果、命盘页选宫后的连线，浅色和深色、窄 / 中 / 宽三档；点「先讲讲这一课」后真实模型怎么读、会不会反问一句。
+      这一格由作者勾。
 - [x] **干净环境安装冒烟（配置层）**：2026-11-08 用 `DSH_HOME=/tmp/dsh-smoke-home` 新建 `smoke` profile，
       对发布 tarball 执行 `dsh plugin --profile smoke add <tgz>`，`dsh --profile smoke --dump-config`
       已出现 `# == dsh-ziwei` 与 bundle 行；**未做 GUI 启动/点击**。
@@ -73,6 +77,10 @@
   Release 说明里），最后作者在本机 `npm publish dist/dsh-ziwei/dsh-ziwei-2.1.0.tgz --access public`。
   发布后查过：registry 上 `latest` 是 2.1.0，包的 shasum 和 integrity 与本机打出的 tarball（也就是 Release 的附件）一致。
   §4 的第 2、3 步（装进一次性 profile、启动确认）没有做；§0.5 的「2.1.0 真机走查」也还没有勾。
+- **`dsh-ziwei@2.2.0` 待发布（2026-12-03）**：起课（小六壬时课）、首页先选中再进入、命盘连线、入口改名为「紫微斗数」。
+  发布提交在 `feat/xiaoliuren-cast`。顺序和前两版一样：推分支、跑 CI，`main` 快进到发布提交，打 `v2.2.0`、建 GitHub Release
+  （附 tarball，sha256 写在 Release 说明里），最后由作者执行 `npm publish dist/dsh-ziwei/dsh-ziwei-2.2.0.tgz --access public`。
+  发布后按 §4 验证，并把本条改成「已发布」。README 里的两张截图还是旧名字，要重截。
 - **从 1.x 升到 2.0.0 的路径没有实测**：1.6.0 面板里「检查更新」给的命令是 `dsh plugin … update dsh-ziwei`，
   它会不会越过 profile 里记下的 1.x 范围不确定；README、INSTALL、CHANGELOG 里写的是显式安装 `dsh-ziwei@2.0.0`。
 - **CI 已绿**：三平台 × Node 22/24（run `42480774977`，workflow `ci.yml`）；
