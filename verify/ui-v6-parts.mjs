@@ -559,6 +559,6 @@ export default async function partsChecks(t) {
     ['紫微', '太阳', '贪狼', '破军', '文昌', ''].map((n) => P.starColorVar(n)),
     ['var(--zp-s0)', 'var(--zp-s2)', 'var(--zp-s8)', 'var(--zp-s13)', '', '']);
   const icons = new Set(env.win.ZWUi.iconNames || []);
-  const wantIcons = ['back', 'exit', 'close', 'more', 'list', 'gear', 'chevronLeft', 'chevronRight', 'send', 'stop', 'newChat', 'copy', 'download', 'refresh', 'check'];
+  const wantIcons = ['back', 'exit', 'close', 'more', 'list', 'gear', 'chevronLeft', 'chevronRight', 'send', 'stop', 'newChat', 'copy', 'download', 'refresh', 'check', 'enlarge', 'restore'];
   eq('图标表有各视图要用的图标', wantIcons.filter((n) => !icons.has(n)), []);
 }

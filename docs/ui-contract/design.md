@@ -71,6 +71,7 @@
 
 - 检查的属性：`padding*`、`margin*`（含 `-inline` / `-block` 逻辑属性）、`gap`、`row-gap`、`column-gap`。
 - 宿主变量的兜底值不算面板间距：`var(--dsh-frame-*, Npx)` 里的 `Npx` 是宿主约定（例如 `--dsh-frame-overlay-top` 的兜底 46px，见 layout.md §5），不受本表约束。
+- 行宽封顶多出来的留白不算面板间距：紫微师面板里 `--zp-as-side`（`max(0px, 50% − 360px)`，栏宽超过 layout.md 的 `CHAT_MAX` 时每一边多出来的量）是算出来的，各块写成 `calc(12px + var(--zp-as-side))` 这样：档位里的值照常受检，加上去的那一截不受本表约束。新的这类变量先在这里登记。
 - v5 的 88px 豁免不再有。
 
 ---

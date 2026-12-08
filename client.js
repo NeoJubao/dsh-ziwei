@@ -3091,6 +3091,10 @@ const DICT = {
     "asContext": "{name} · {cls}",
     "asContextPalace": "{name} · {cls} · {palace}",
     "asNewChat": "新对话",
+    "asEnlarge": "放大",
+    "asEnlargeHint": "放大对话栏，盘面收到左边一栏",
+    "asRestore": "还原",
+    "asRestoreHint": "还原对话栏的宽度",
     "asResize": "调整紫微师面板的宽度",
     "asResizeHint": "拖动调整宽度；双击恢复默认",
     "asHistory": "历史对话",
@@ -3596,6 +3600,10 @@ const DICT = {
     "asContext": "{name} · {cls}",
     "asContextPalace": "{name} · {cls} · {palace}",
     "asNewChat": "New chat",
+    "asEnlarge": "Enlarge",
+    "asEnlargeHint": "Make the chat wider; the chart moves into one column",
+    "asRestore": "Restore",
+    "asRestoreHint": "Restore the chat width",
     "asResize": "Resize the reader panel",
     "asResizeHint": "Drag to resize; double-click to reset",
     "asHistory": "Past conversations",
@@ -9614,7 +9622,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  *   div.zp-as-mask                            只在中、窄档且面板打开时渲染；点了关闭
  *   aside.zp-assistant                        ASSISTANT；中、窄档下带 role=dialog aria-modal
  *     div.zp-as-resizer[role=separator]         拖动条：只在并排时有，贴在左边缘。拖动中根节点带 zp-resizing
- *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、关闭）
+ *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、放大 / 还原（只在并排时）、关闭）
  *     div.zp-as-history[role=region]            历史对话列表：「历史对话」开着时换掉下面从对话区到输入区的几块
  *       div.zp-as-history-h > b + button.zp-btn.zp-sm（返回对话）
  *       ul.zp-as-chats > li.zp-as-chat（当前对话加 zp-now）
@@ -9643,6 +9651,11 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   overflow: hidden;
   border-left: 1px solid var(--zp-line-2);
   background: var(--zp-surface);
+  /* 这一栏可以被拖得很宽：内容那一列不超过 720px（layout.md 的 CHAT_MAX），多出来的平分到两边。
+     --zp-as-side 是每一边多出来的量（栏宽不超过 720px 时是 0），下面各块在自己原来的留白上加它；
+     头部不加，按钮留在面板的角上。百分比按这一栏的宽度算（各块都是它的直接子节点） */
+  container: zp-as / inline-size;
+  --zp-as-side: max(0px, calc(50% - 360px));
 }
 .zp-root[data-panel="closed"] .zp-assistant { display: none }
 /* 中、窄档：浮在命盘上，从右侧滑入。
@@ -9725,7 +9738,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 16px;
+  padding: 16px calc(16px + var(--zp-as-side));
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -9784,6 +9797,11 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   quotes: none;
 }
 .zp-msg.zp-bot { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere }
+/* 栏够宽（不小于 480px，中档浮出时正好是这个宽度）时回答的正文大一号。
+   容器查询量的是内容区的宽度：栏宽减去 1px 的左边线，所以是 479px */
+@container zp-as (min-width: 479px) {
+  .zp-msg.zp-bot { font-size: 15px }
+}
 .zp-md-h {
   margin: 8px 0 2px;
   color: var(--zp-ink);
@@ -9832,7 +9850,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 12px 8px;
+  margin: 0 calc(12px + var(--zp-as-side)) 8px;
   padding: 8px 12px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--zp-mu-ji) 10%, transparent);
@@ -9846,7 +9864,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 0 12px 8px;
+  padding: 0 calc(12px + var(--zp-as-side)) 8px;
 }
 .zp-suggest button {
   flex: none;
@@ -9867,7 +9885,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 12px 6px;
+  margin: 0 calc(12px + var(--zp-as-side)) 6px;
   padding: 4px 6px 4px 12px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--zp-gold) 12%, transparent);
@@ -9901,7 +9919,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 12px 16px;
+  padding: 12px calc(12px + var(--zp-as-side)) 16px;
 }
 .zp-as-history-h {
   display: flex;
@@ -9969,7 +9987,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 0 12px 12px;
+  margin: 0 calc(12px + var(--zp-as-side)) 12px;
   padding: 8px 8px 8px 12px;
   border: 1px solid var(--zp-line-2);
   border-radius: 16px;
@@ -9996,7 +10014,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
 .zp-root .zp-send.zp-stop { color: var(--zp-ink) }
 .zp-as-foot {
   flex: none;
-  margin: -4px 16px 12px;
+  margin: -4px calc(16px + var(--zp-as-side)) 12px;
   color: var(--zp-ink-4);
   font-size: 11px;
 }
@@ -10449,7 +10467,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  * ---------------- 部件 ----------------
  * Icon { name, size = 16 }
  *   svg.zp-icon（aria-hidden，线色随文字）。name 是 ICON_PATHS 的键（ZWUi.iconNames 列出全部）：
- *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat
+ *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat enlarge restore
  *   copy download export report quote refresh check history。新图标先加进表里再用。
  *
  * Seg { items, value, onChange(id), label, className?, region?, radio? }
@@ -10780,6 +10798,15 @@ const ICON_PATHS = {
   ],
   newChat: [
     ['path', { d: 'M8 2.9v10.2M2.9 8h10.2' }]
+  ],
+  /* 放大：两个箭头朝外；还原：两个箭头朝里 */
+  enlarge: [
+    ['path', { d: 'M9.4 3.2h3.4v3.4M12.8 3.2 9.2 6.8' }],
+    ['path', { d: 'M6.6 12.8H3.2V9.4M3.2 12.8l3.6-3.6' }]
+  ],
+  restore: [
+    ['path', { d: 'M13 6.6H9.4V3M9.4 6.6 13 3' }],
+    ['path', { d: 'M3 9.4h3.6V13M6.6 9.4 3 13' }]
   ],
   quote: [
     ['path', { d: 'M3 3.4h10M3 6.2h10M3 9h6.4' }],
@@ -13445,7 +13472,7 @@ function BoardLines() {
  *                       Home / End 到下限 / 上限，Enter 或双击恢复默认。拖的过程只改根节点的 --zp-as-w（不经过 React，
  *                       盘面不逐帧重渲染），松手时、或主区域跨过档位的那一下才写进偏好（prefs.asWidth）。
  *                       拖过、按过键之后放大状态取消（prefs.asWide = false）
- *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 关闭
+ *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 放大或还原（只在并排时）/ 关闭
  *   AssistantHistory    这张盘的历史对话列表（spec 2026-11-24_chat-history）。头部的「历史对话」是开关（session.asHistory）：
  *                       开着时列表换掉对话区、错误条、引导问题、引用条和输入区，头部和免责声明留着。
  *                       「新对话」把当前对话存进历史（store.newChat），不是清空；清空当前对话在列表里当前那一行的删除上
@@ -13709,14 +13736,16 @@ function AssistantPanel(props) {
   const focusInput = function () {
     if (inputRef.current) focusQuietly(inputRef.current);
   };
+  /* 并排着（占一列）：这时才有拖动条和「放大 / 还原」 */
+  const docked = !floating && !!props.layout && props.layout.docked;
   const aside = h('aside', {
     key: 'aside', ref: boxRef, className: 'zp-assistant', 'data-region': 'ASSISTANT', 'aria-label': t('asTitle'),
     role: floating ? 'dialog' : undefined, 'aria-modal': floating ? 'true' : undefined,
     'data-dsh-automatic-focus': floating ? '' : undefined, tabIndex: floating ? -1 : undefined,
     onKeyDown: floating ? asTrapKey : undefined
   },
-  !floating && props.layout && props.layout.docked ? h(AssistantResizer, { key: 'resizer', layout: props.layout }) : null,
-  h(AssistantHead, { key: 'head', focusInput: focusInput }),
+  docked ? h(AssistantResizer, { key: 'resizer', layout: props.layout }) : null,
+  h(AssistantHead, { key: 'head', focusInput: focusInput, docked: docked, wide: docked && props.layout.wide }),
   /* 历史对话列表开着：它换掉中间这几块。回到对话时输入区重新挂上，自己把焦点拿回去（AssistantComposer 挂载时的 effect） */
   history ? h(AssistantHistory, { key: 'history' }) : null,
   history ? null : h(AssistantThread, { key: 'thread', floating: floating, focusInput: focusInput }),
@@ -13760,6 +13789,17 @@ function AssistantHead(props) {
           props.focusInput();
         }
       }, h(Icon, { name: 'newChat' })) : null,
+      /* 放大 / 还原：只在并排时有。放大后对话栏占面板的一多半，盘面收成一栏（主区域的窄档排法）；
+         还原回到拖出来的宽度，没拖过就是默认。按钮换了名字和图标，节点还是这一个，焦点留在上面 */
+      props.docked ? h('button', {
+        key: 'wide', className: 'zp-icon-btn', type: 'button',
+        title: props.wide ? t('asRestoreHint') : t('asEnlargeHint'), 'aria-label': props.wide ? t('asRestore') : t('asEnlarge'),
+        'aria-pressed': props.wide ? 'true' : 'false',
+        onClick: function (ev) {
+          store.setPref('asWide', !props.wide);
+          if (ev && ev.currentTarget) focusQuietly(ev.currentTarget);
+        }
+      }, h(Icon, { name: props.wide ? 'restore' : 'enlarge' })) : null,
       h('button', {
         key: 'close', className: 'zp-icon-btn', type: 'button', title: t('dialogClose'), 'aria-label': t('dialogClose'),
         onClick: function () { store.setPanel(false); }

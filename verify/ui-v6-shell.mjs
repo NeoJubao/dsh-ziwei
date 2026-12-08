@@ -323,6 +323,17 @@ export default async function shell(t) {
   ok('asLayoutOf：面板关着时不并排、不算放大，主区域就是整块面板', JSON.stringify([closed.docked, closed.wide, closed.mainTier]) === JSON.stringify([false, false, 'wide']), JSON.stringify(closed));
   ok('10-base.css：并排时第二列的宽度取 --zp-as-w（没有这个变量时 360px）',
     /\[data-w="wide"\]\[data-panel="open"\] \.zp-shell \{ grid-template-columns: minmax\(0, 1fr\) var\(--zp-as-w, 360px\) \}/.test(cssOf('10-base.css')));
+  /* 行宽和字号（spec §3.2）：对话栏很宽时内容那一列不超过 720px、居中；栏宽不小于 480px 时回答正文 15px */
+  const asCss = cssOf('80-assistant.css');
+  ok('80-assistant.css：.zp-assistant 是名为 zp-as 的容器（inline-size），并定义多出来的左右留白 --zp-as-side = max(0px, 50% − 360px)',
+    /\.zp-assistant \{[^}]*container: zp-as \/ inline-size;[^}]*--zp-as-side: max\(0px, calc\(50% - 360px\)\);/.test(asCss));
+  const sided = ['.zp-chat-thread', '.zp-as-error', '.zp-suggest', '.zp-quote', '.zp-as-history', '.zp-as-form', '.zp-as-foot']
+    .filter((sel) => !new RegExp(sel.replace(/[.]/g, '\\.') + ' \\{[^}]*(?:padding|margin): [^;]*var\\(--zp-as-side\\)').test(asCss));
+  ok('对话区、错误条、引导问题、引用条、历史列表、输入区、免责声明的左右留白都加上 --zp-as-side（头部不加：按钮留在面板角上）',
+    sided.length === 0 && !/\.zp-as-head \{[^}]*--zp-as-side/.test(asCss), sided.join(', '));
+  ok('栏宽不小于 480px 时回答正文 15px，否则 14px（容器查询量的是内容区：480 减去 1px 的左边线，所以写 479px）',
+    /\.zp-msg\.zp-bot \{ font-size: 14px;/.test(asCss) && /\.zp-assistant \{[^}]*border-left: 1px solid/.test(asCss) &&
+    /@container zp-as \(min-width: 479px\) \{\s*\.zp-msg\.zp-bot \{ font-size: 15px \}\s*\}/.test(asCss));
   ok('80-assistant.css：中档浮出的紫微师宽 480px，窄档铺满',
     /\.zp-root:not\(\[data-w="wide"\]\) \.zp-assistant \{[^}]*width: min\(480px, 100%\)/.test(cssOf('80-assistant.css')) &&
     /\.zp-root\[data-w="narrow"\] \.zp-assistant \{ width: 100% \}/.test(cssOf('80-assistant.css')));

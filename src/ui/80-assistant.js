@@ -17,7 +17,7 @@
  *                       Home / End 到下限 / 上限，Enter 或双击恢复默认。拖的过程只改根节点的 --zp-as-w（不经过 React，
  *                       盘面不逐帧重渲染），松手时、或主区域跨过档位的那一下才写进偏好（prefs.asWidth）。
  *                       拖过、按过键之后放大状态取消（prefs.asWide = false）
- *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 关闭
+ *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 放大或还原（只在并排时）/ 关闭
  *   AssistantHistory    这张盘的历史对话列表（spec 2026-11-24_chat-history）。头部的「历史对话」是开关（session.asHistory）：
  *                       开着时列表换掉对话区、错误条、引导问题、引用条和输入区，头部和免责声明留着。
  *                       「新对话」把当前对话存进历史（store.newChat），不是清空；清空当前对话在列表里当前那一行的删除上
@@ -281,14 +281,16 @@ function AssistantPanel(props) {
   const focusInput = function () {
     if (inputRef.current) focusQuietly(inputRef.current);
   };
+  /* 并排着（占一列）：这时才有拖动条和「放大 / 还原」 */
+  const docked = !floating && !!props.layout && props.layout.docked;
   const aside = h('aside', {
     key: 'aside', ref: boxRef, className: 'zp-assistant', 'data-region': 'ASSISTANT', 'aria-label': t('asTitle'),
     role: floating ? 'dialog' : undefined, 'aria-modal': floating ? 'true' : undefined,
     'data-dsh-automatic-focus': floating ? '' : undefined, tabIndex: floating ? -1 : undefined,
     onKeyDown: floating ? asTrapKey : undefined
   },
-  !floating && props.layout && props.layout.docked ? h(AssistantResizer, { key: 'resizer', layout: props.layout }) : null,
-  h(AssistantHead, { key: 'head', focusInput: focusInput }),
+  docked ? h(AssistantResizer, { key: 'resizer', layout: props.layout }) : null,
+  h(AssistantHead, { key: 'head', focusInput: focusInput, docked: docked, wide: docked && props.layout.wide }),
   /* 历史对话列表开着：它换掉中间这几块。回到对话时输入区重新挂上，自己把焦点拿回去（AssistantComposer 挂载时的 effect） */
   history ? h(AssistantHistory, { key: 'history' }) : null,
   history ? null : h(AssistantThread, { key: 'thread', floating: floating, focusInput: focusInput }),
@@ -332,6 +334,17 @@ function AssistantHead(props) {
           props.focusInput();
         }
       }, h(Icon, { name: 'newChat' })) : null,
+      /* 放大 / 还原：只在并排时有。放大后对话栏占面板的一多半，盘面收成一栏（主区域的窄档排法）；
+         还原回到拖出来的宽度，没拖过就是默认。按钮换了名字和图标，节点还是这一个，焦点留在上面 */
+      props.docked ? h('button', {
+        key: 'wide', className: 'zp-icon-btn', type: 'button',
+        title: props.wide ? t('asRestoreHint') : t('asEnlargeHint'), 'aria-label': props.wide ? t('asRestore') : t('asEnlarge'),
+        'aria-pressed': props.wide ? 'true' : 'false',
+        onClick: function (ev) {
+          store.setPref('asWide', !props.wide);
+          if (ev && ev.currentTarget) focusQuietly(ev.currentTarget);
+        }
+      }, h(Icon, { name: props.wide ? 'restore' : 'enlarge' })) : null,
       h('button', {
         key: 'close', className: 'zp-icon-btn', type: 'button', title: t('dialogClose'), 'aria-label': t('dialogClose'),
         onClick: function () { store.setPanel(false); }

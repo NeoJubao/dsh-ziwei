@@ -34,6 +34,8 @@ const J = (v) => JSON.stringify(v);
 const ZH = {
   title: '紫微师',
   resize: '调整紫微师面板的宽度',
+  enlarge: '放大',
+  restore: '还原',
   context: '甲 · 木三局 · 命宫 癸丑',
   l1: '想问什么，直接说。',
   quickHeads: ['命宫', '格局', '这十年', '今天'],
@@ -296,11 +298,45 @@ export default async function assistantChecks(t) {
     eq('拖到一半关掉面板：zp-resizing 去掉，没松手的那一段不写偏好', [rootNode.classList.contains('zp-resizing'), prefs()], [false, [null, false]]);
     rt.unmount();
   });
+  /* 「放大 / 还原」在原来「在新会话里继续」的位置：一键把对话栏放到面板的 56%，盘面收成一栏；再按回到原来的宽度 */
+  section('紫微师：放大和还原');
+  await safe('放大和还原', async () => {
+    mount(1300);
+    await open();
+    const rootEl = () => one(tree(), 'zp-root');
+    const asVar = () => { const st = attr(rootEl(), 'style'); return st ? st['--zp-as-w'] : undefined; };
+    const prefs = () => [store.getState().prefs.asWidth, store.getState().prefs.asWide];
+    const acts = () => buttons(one(panel(), 'zp-as-actions'));
+    const big = () => byLabel(one(panel(), 'zp-as-actions'), ZH.enlarge);
+    const small = () => byLabel(one(panel(), 'zp-as-actions'), ZH.restore);
+    eq('并排、没放大：有「放大」（aria-pressed=false，type=button，带提示），没有「还原」',
+      [!!big(), attr(big(), 'aria-pressed'), attr(big(), 'type'), !!attr(big(), 'title'), small()], [true, 'false', 'button', true, null]);
+    eq('「放大」排在「关闭」前面', acts().map(labelOf).slice(-2), [ZH.enlarge, ZH.close]);
+    const before = pipe.calls.length;
+    rt.click(big());
+    eq('点「放大」：偏好 asWide = true，宽度 728px（1300 的 56%），主区域换成窄档排法', [prefs(), asVar(), attr(rootEl(), 'data-main')], [[null, true], '728px', 'narrow']);
+    eq('按钮换成「还原」（aria-pressed=true），位置不变', [big(), attr(small(), 'aria-pressed'), acts().map(labelOf).slice(-2)], [null, 'true', [ZH.restore, ZH.close]]);
+    ok('焦点还在这个按钮上（没有掉到 body）', !!small() && rt.doc.activeElement === small().node);
+    rt.click(small());
+    eq('点「还原」：回到默认宽度', [prefs(), asVar(), attr(rootEl(), 'data-main')], [[null, false], '390px', 'mid']);
+    store.setPref('asWidth', 500); rt.flush();
+    rt.click(big());
+    eq('拖过再放大：宽度是放大的宽度，拖出来的宽度留着', [prefs(), asVar()], [[500, true], '728px']);
+    rt.click(small());
+    eq('还原：回到拖出来的 500', [prefs(), asVar()], [[500, false], '500px']);
+    eq('放大、还原都不发请求', pipe.calls.length - before, 0);
+    store.setPref('asWidth', null); rt.flush();
+    rt.unmount();
+  });
   for (const [tier, width] of [['中档', 900], ['窄档', 500]]) {
     await safe(tier + '没有拖动条', async () => {
       mount(width);
       await open();
       eq(`${tier}（浮出）：没有拖动条`, findByClass(tree(), 'zp-as-resizer').length, 0);
+      eq(`${tier}（浮出）：头部没有「放大」「还原」`, [byLabel(panel(), ZH.enlarge), byLabel(panel(), ZH.restore)], [null, null]);
+      store.setPref('asWide', true); rt.flush();
+      eq(`${tier}（浮出）：就算偏好里放大着，也没有「还原」`, [byLabel(panel(), ZH.enlarge), byLabel(panel(), ZH.restore)], [null, null]);
+      store.setPref('asWide', false); rt.flush();
       store.setPanel(false); rt.flush();
       rt.unmount();
     });
@@ -316,8 +352,8 @@ export default async function assistantChecks(t) {
     eq('头部：header.zp-as-head > b「紫微师」、small 上下文（盘名 · 五行局 · 选中的宫）',
       [head && head.type, text(find(head, (n) => n.type === 'b')[0]), text(find(head, (n) => n.type === 'small')[0])],
       ['header', ZH.title, ZH.context]);
-    eq('头部动作：没有对话时只有「关闭」（没有「新对话」，也不再有「在新会话里继续」）',
-      buttons(one(head, 'zp-as-actions')).map(labelOf), [ZH.close]);
+    eq('头部动作（并排）：没有对话时是「放大」和「关闭」（没有「新对话」，也不再有「在新会话里继续」）',
+      buttons(one(head, 'zp-as-actions')).map(labelOf), [ZH.enlarge, ZH.close]);
     const lg = log();
     eq('对话区：div.zp-chat-thread[role=log][aria-live=polite][aria-busy=false]',
       [lg && lg.type, attr(lg, 'role'), attr(lg, 'aria-live'), attr(lg, 'aria-busy')], ['div', 'log', 'polite', 'false']);
@@ -550,7 +586,7 @@ export default async function assistantChecks(t) {
     const actions = () => one(panel(), 'zp-as-actions');
     const btn = byLabel(actions(), ZH.newChat);
     ok('有对话时头部有「新对话」', !!btn && before > 0);
-    eq('有对话时头部动作：历史对话、新对话、关闭', buttons(actions()).map(labelOf), [ZH.history, ZH.newChat, ZH.close]);
+    eq('有对话时头部动作：历史对话、新对话、放大、关闭', buttons(actions()).map(labelOf), [ZH.history, ZH.newChat, ZH.enlarge, ZH.close]);
     rt.doc.activeElement = rt.doc.body;
     rt.click(btn);
     eq('点「新对话」：对话进了历史（没有删）、面板回到空态，提示「已存到历史对话」，不带撤销',
@@ -558,7 +594,7 @@ export default async function assistantChecks(t) {
         store.getState().session.toast && store.getState().session.toast.text, buttons(one(tree(), 'zp-toast')).map(text)],
       [0, 1, before, true, ZH.archived, []]);
     ok('点完焦点在输入框（按钮自己消失了）', rt.doc.activeElement === ta().node);
-    eq('开了新对话后头部：没有「新对话」，「历史对话」还在', buttons(actions()).map(labelOf), [ZH.history, ZH.close]);
+    eq('开了新对话后头部：没有「新对话」，「历史对话」还在', buttons(actions()).map(labelOf), [ZH.history, ZH.enlarge, ZH.close]);
     store.dismissToast();
     /* 后面的用例接着用原来那条对话：从历史里取回来 */
     ok('从历史里取回来', store.openChat(store.reading().chats[0].id) === true);
@@ -612,9 +648,9 @@ export default async function assistantChecks(t) {
     const qa = async (q, ans) => { st2.ask(q); await step2(); last2().send('done', { text: ans }).end(); await step2(); };
     const histBtn = () => byLabel(one(pn(), 'zp-as-actions'), ZH.history);
 
-    eq('没有对话也没有历史：头部没有「历史对话」', acts(), [ZH.close]);
+    eq('没有对话也没有历史：头部没有「历史对话」', acts(), [ZH.enlarge, ZH.close]);
     await qa('事业如何', '事业答');
-    eq('有对话：头部多了「历史对话」和「新对话」', acts(), [ZH.history, ZH.newChat, ZH.close]);
+    eq('有对话：头部多了「历史对话」和「新对话」', acts(), [ZH.history, ZH.newChat, ZH.enlarge, ZH.close]);
     rt2.click(byLabel(one(pn(), 'zp-as-actions'), ZH.newChat));
     st2.dismissToast();
     rt2.flush();
@@ -687,7 +723,7 @@ export default async function assistantChecks(t) {
     rt2.flush();
     eq('一条都没有了：列表换成一句说明', [rows().length, text(one(hv(), 'zp-as-history-empty'))], [0, ZH.historyEmpty]);
     rt2.click(byLabel(hv(), ZH.historyBack));
-    eq('没有对话也没有历史了：头部的「历史对话」也不在了', acts(), [ZH.close]);
+    eq('没有对话也没有历史了：头部的「历史对话」也不在了', acts(), [ZH.enlarge, ZH.close]);
 
     /* 关面板再开：看到的是对话，不是列表 */
     await qa('财运如何', '财运答');

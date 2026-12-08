@@ -23,7 +23,7 @@
  * ---------------- 部件 ----------------
  * Icon { name, size = 16 }
  *   svg.zp-icon（aria-hidden，线色随文字）。name 是 ICON_PATHS 的键（ZWUi.iconNames 列出全部）：
- *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat
+ *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat enlarge restore
  *   copy download export report quote refresh check history。新图标先加进表里再用。
  *
  * Seg { items, value, onChange(id), label, className?, region?, radio? }
@@ -354,6 +354,15 @@ const ICON_PATHS = {
   ],
   newChat: [
     ['path', { d: 'M8 2.9v10.2M2.9 8h10.2' }]
+  ],
+  /* 放大：两个箭头朝外；还原：两个箭头朝里 */
+  enlarge: [
+    ['path', { d: 'M9.4 3.2h3.4v3.4M12.8 3.2 9.2 6.8' }],
+    ['path', { d: 'M6.6 12.8H3.2V9.4M3.2 12.8l3.6-3.6' }]
+  ],
+  restore: [
+    ['path', { d: 'M13 6.6H9.4V3M9.4 6.6 13 3' }],
+    ['path', { d: 'M3 9.4h3.6V13M6.6 9.4 3 13' }]
   ],
   quote: [
     ['path', { d: 'M3 3.4h10M3 6.2h10M3 9h6.4' }],
