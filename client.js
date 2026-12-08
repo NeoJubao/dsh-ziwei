@@ -2968,7 +2968,18 @@ const DICT = {
     "obSameLon": "按东经 {lon}° 校正后是 {solar}，仍是{corrected}",
     "obSolarOffNote": "按钟表时间 {clock} {clockName}排盘，不做真太阳时校正",
     "obShichenNote": "按{name}排盘，不做真太阳时校正",
+    "obDstOnNote": "当时实行夏令时，钟表 {clock} 相当于标准时间 {standard}",
+    "obDstOnSame": "当时实行夏令时，钟表 {clock} 相当于标准时间 {standard}，仍是{name}",
+    "obDstOnShift": "当时实行夏令时，钟表 {clock} 相当于标准时间 {standard}，落在{name}（钟表时间 {clock} 是{clockName}）",
+    "obDstPrevDay": "前一天 {time}",
+    "obDstOffNote": "当时实行夏令时，现在没按它校正：钟表时间 {clock} 不减 1 小时",
+    "obDstShichenNote": "这一天在夏令时期间。如果{name}是照当时的钟表算的，实际可能早一个时辰，点下面的「时间」可以改",
+    "obSolarOffNoteDst": "按标准时间 {standard} 排盘，不做真太阳时校正",
+    "obNoLonNoteDst": "「{text}」定不了经度，不做真太阳时校正。点下面的「城市」可以改",
+    "obDstOff": "不按夏令时",
+    "obDstOn": "按夏令时校正",
     "obSolarOff": "不校正",
+    "obSolarOffFull": "不按真太阳时",
     "obSolarOn": "按真太阳时校正",
     "obPhName": "称呼，比如 小林",
     "obPhDate": "比如 1990年6月15日，或 农历1990年五月廿三",
@@ -3481,7 +3492,18 @@ const DICT = {
     "obSameLon": "Corrected for {lon}°E, the time is {solar}, still in {corrected}.",
     "obSolarOffNote": "Using the clock time {clock} ({clockName}), with no true solar time correction.",
     "obShichenNote": "Using {name} as you gave it, with no true solar time correction.",
+    "obDstOnNote": "Daylight saving time was in effect: {clock} on the clock is {standard} standard time.",
+    "obDstOnSame": "Daylight saving time was in effect: {clock} on the clock is {standard} standard time, still in {name}.",
+    "obDstOnShift": "Daylight saving time was in effect: {clock} on the clock is {standard} standard time, which falls in {name} (the clock time {clock} is in {clockName}).",
+    "obDstPrevDay": "{time} the day before",
+    "obDstOffNote": "Daylight saving time was in effect, but it is not applied here: the clock time {clock} is used as it is.",
+    "obDstShichenNote": "This day was under daylight saving time. If {name} was worked out from the clock of the time, the real period may be one earlier. Use \"Time\" below to change it.",
+    "obSolarOffNoteDst": "Using {standard} standard time, with no true solar time correction.",
+    "obNoLonNoteDst": "\"{text}\" has no longitude to go by, so there is no true solar time correction. Use \"City\" below to change it.",
+    "obDstOff": "Ignore daylight saving",
+    "obDstOn": "Apply daylight saving",
     "obSolarOff": "Don't correct",
+    "obSolarOffFull": "Ignore true solar time",
     "obSolarOn": "Correct for true solar time",
     "obPhName": "A name, for example Lin",
     "obPhDate": "For example 1990-6-15, or a lunar date such as 农历1990年五月廿三",
@@ -4894,6 +4916,19 @@ function effectiveLongitude(input) {
   return x.settings && x.settings.trueSolar === false ? '' : x.longitude;
 }
 ZWUI.effectiveLongitude = effectiveLongitude;
+
+/* 这个生辰的钟点在不在 1986–1991 年的夏令时区间里（引擎的 dstCheck，不看 settings.dst）：
+   在就是 { clock, standard, dayShift }，不在、排不出来、没有引擎都是 null。input 是条目或表单的形状（isLeap，数字可以是字符串）。
+   夏令时是每张盘的口径：settings.dst === true 是按它校正（先减 1 小时再排），false 是用户关掉，没有这个字段是老条目（不校正）。
+   只有钟点落在区间里的盘才写这个字段。 */
+function dstCheckOf(input) {
+  const x = readingInput(input);
+  try {
+    if (!E || typeof E.dstCheck !== 'function') return null;
+    return E.dstCheck({ calendar: x.calendar, year: x.year, month: x.month, day: x.day, isLeapMonth: x.isLeap, hour: x.hour, minute: x.minute }) || null;
+  } catch (e) { return null; }
+}
+ZWUI.dstCheckOf = dstCheckOf;
 
 /* 命盘 key：生辰 + 排盘口径，不含称呼。
    calendar|year|month|day|leap|hour|minute|gender|longitude|yearDivide,monthDivide,dayDivide,fixLeap[|dst]
@@ -12494,8 +12529,9 @@ function HomeView(props) {
  *   { step: 0–5, data, calMode: 'solar'|'lunar', error, province?, options?, asked? }
  *     step   OB_STEPS 的下标：0 称呼、1 生日、2 时间、3 性别、4 城市、5 确认
  *     data   已答的项 { name?, date?, time?, gender?, city? }，每项 { value, show, short? }；改前面的项时后面的留着。
- *            time 是直接给的时辰时多一个 shichen: true。另有一项不是步骤：solar = { value: false, show: '' }，
- *            用户在确认步关掉了真太阳时校正时才有（改回校正就删掉）
+ *            time 是直接给的时辰时多一个 shichen: true。另有两项不是步骤：solar = { value: false, show: '' }，
+ *            用户在确认步关掉了真太阳时校正时才有（改回校正就删掉）；dst = { value: false, show: '' }，
+ *            用户在确认步关掉了夏令时校正时才有（同样，改回就删掉）
  *     error  上一次回答被拒的原因（解析器或引擎的说明），提示行显示它；答对了清空
  *     province  城市这一步刚答了一个省名（范围太大，定不了经度）时才有：chip 换成这个省的城市；答对、换步就没有了
  *     options   城市这一步刚答了一个重名的县级单位（鼓楼区）时才有：[{ label, value }]，chip 换成这几个候选
@@ -12511,7 +12547,8 @@ function HomeView(props) {
  *   chip：生日步「公历 / 农历」开关；时间步十二时辰（small 里是起止钟点）+「不确定」；性别步「男 / 女」；
  *   城市步常用城市 +「跳过」（输入框里有字、citySuggest 有结果时换成候选，small 里是它在哪；刚答了省名时是这个省的
  *   城市加一个「就记『省名』，不校正」；刚答了重名的县时是那几个候选）；称呼步「跳过」；
- *   确认步「排盘」（zp-chip zp-primary）+ 校正开关（钟点 + 城市时才有：「不校正」/「按真太阳时校正」）+「重新填」；
+ *   确认步「排盘」（zp-chip zp-primary）+ 校正开关（钟点 + 城市时才有：「不校正」/「按真太阳时校正」）
+ *   + 夏令时开关（钟点落在 1986–1991 年的夏令时区间里才有：「不按夏令时」/「按夏令时校正」）+「重新填」；
  *   每一步都有「直接填表」（openSheet('birth')）；命盘库为空时「看示例盘」（store.openSample()），否则「取消」
  *   （session.onboarding = null）。这几项都不需要首页做什么。
  *   「排盘」成功（命盘库里已经有了这一条）：session.onboarding 清空、focusId 指向新盘，然后调 onDone(entry)，
@@ -12533,6 +12570,9 @@ function HomeView(props) {
  * - 城市这一步不拦人（spec 2026-12-08_novice-feedback §3.5）：查不到的名字照收，记作出生地、不校正
  *   （value.lon 是 null），确认步写明按钟表时间排；时间是直接给的时辰时，城市填什么都收（省名、重名的县也收）；
  *   留在这一步的只有三种：省名和重名的县（钟点时，都给了可点的出口）、超出 60–140 的数字。
+ * - 夏令时（spec 2026-12-08_novice-feedback §3.8）：钟点落在 1986–1991 年的夏令时区间里默认校正（先减 1 小时再排），
+ *   条目带 settings.dst: true；确认步先写一句「钟表几点相当于标准时间几点」，可以一键关掉（条目带 dst: false）。
+ *   直接给的时辰不改、条目不带 dst，只在生日落在夏令时期间时多一句提醒。区间外没有任何夏令时的字。
  * - 生辰排不出来（引擎拒绝）：留在当前这一步并说明原因；生日这一步答完就先用引擎验一遍。
  * - 条目是 v5 的形状（store.addChart → libraryInput：id = lib-<毫秒>、input.isLeap、settings 取 DEFAULT_FORM），
  *   不直接写 storage。
@@ -12590,7 +12630,8 @@ function obInputOf(data) {
   const cv = d.city && d.city.value;
   /* 不校正：直接给的时辰，或用户在确认步关掉了校正。只在不校正时写 trueSolar（校正的条目和以前一个样） */
   const solarOff = !!(d.time && d.time.shichen) || !!(d.solar && d.solar.value === false);
-  return {
+  const settings = solarOff ? Object.assign({}, DEFAULT_FORM.settings, { trueSolar: false }) : Object.assign({}, DEFAULT_FORM.settings);
+  const input = {
     name: d.name ? String(d.name.value || '') : '',
     calendar: dv && dv.lunar ? 'lunar' : 'solar',
     year: dv ? dv.y : 0, month: dv ? dv.m : 0, day: dv ? dv.d : 0, isLeap: !!(dv && dv.leap),
@@ -12599,8 +12640,17 @@ function obInputOf(data) {
     /* 出生地可以没有经度（查不到的名字、只记了省）：这时 longitude 是空串 */
     longitude: cv && cv.lon != null ? String(cv.lon) : '', city: cv ? String(cv.text || '') : '', place: cv ? String(cv.place || '') : '',
     occupation: '',
-    settings: solarOff ? Object.assign({}, DEFAULT_FORM.settings, { trueSolar: false }) : Object.assign({}, DEFAULT_FORM.settings)
+    settings: settings
   };
+  /* 夏令时：钟点落在 1986–1991 年的区间里才写这一项，默认校正，用户在确认步关掉就是 false。
+     直接给的时辰不写（那不是钟表上的钟点），区间外也不写（条目和以前一个样） */
+  if (dv && tv && !(d.time && d.time.shichen) && dstCheckOf(input)) settings.dst = !(d.dst && d.dst.value === false);
+  return input;
+}
+
+/* 这一天在不在夏令时期间（拿正午去问：直接给的时辰没有可信的钟点） */
+function obDstDay(input) {
+  return !!dstCheckOf(Object.assign({}, input, { hour: 12, minute: 0 }));
 }
 
 /* 用引擎排一遍：{ chart, error }，error 是给用户看的整句（带引擎的原因）。生辰表单也用它 */
@@ -12678,7 +12728,7 @@ function obParse(key, text, calMode, record) {
 
 /* ---------------- reducer（纯函数） ----------------
  * action：{ type: 'start' } | { type: 'answer', text, record? } | { type: 'editStep', step } | { type: 'setCalendar', mode }
- *       | { type: 'setSolar', on } | { type: 'restart' } | { type: 'cancel' } | { type: 'fail', error }
+ *       | { type: 'setSolar', on } | { type: 'setDst', on } | { type: 'restart' } | { type: 'cancel' } | { type: 'fail', error }
  * state 为 null 时按第 0 步算（start / cancel 除外）。cancel 返回 null。 */
 /* 下一个状态：只带四个固定字段。province / options / asked 是「刚答了省名、重名的县」这一刻的事，任何变化之后都不留（要留的那一处自己加） */
 function obNext(s, patch) {
@@ -12698,6 +12748,11 @@ function obReduce(state, action) {
   if (a.type === 'setSolar') {
     const data = Object.assign({}, s.data);
     if (a.on === false) data.solar = { value: false, show: '' }; else delete data.solar;
+    return obNext(s, { data: data });
+  }
+  if (a.type === 'setDst') {
+    const data = Object.assign({}, s.data);
+    if (a.on === false) data.dst = { value: false, show: '' }; else delete data.dst;
     return obNext(s, { data: data });
   }
   if (a.type === 'editStep') {
@@ -12728,7 +12783,10 @@ function obReduce(state, action) {
 }
 
 /* ---------------- 确认句 ----------------
- * { summary, shift, note, solar, error }：summary 是将要排的生辰（称呼、日期 时间、性别、城市）；
+ * { summary, shift, note, solar, dst, dstNote, error }：summary 是将要排的生辰（称呼、日期 时间、性别、城市）；
+ * dst 是夏令时的状态：'none'（不在 1986–1991 年的夏令时区间里）/ 'on'（钟点在区间里，校正着）/ 'off'（用户关掉了）/
+ *   'shichen'（直接给的时辰、生日在夏令时期间：不改时辰，只提醒）；dstNote 是说明它的那句，排在 note 前面。
+ *   校正着的时候：后面还有真太阳时的结果就只说「钟表几点相当于标准时间几点」，没有的话这一句里说时辰换没换；
  * solar 是校正的状态：'none'（没填城市，或出生地没有经度，没什么可校正的）/ 'on'（钟点 + 城市，校正着）/ 'off'（用户关掉了）/
  *   'shichen'（直接给的时辰，不校正，也没有开关）；
  * note 是说明校正情况的那句（没填城市时没有）：校正着就写出校正后的钟点和时辰，关掉或时辰就写明不校正，
@@ -12737,7 +12795,7 @@ function obReduce(state, action) {
  * error 是引擎排不出来的原因。 */
 function obConfirmModel(data) {
   const d = data || {};
-  const out = { summary: '', shift: '', note: '', solar: 'none', error: '' };
+  const out = { summary: '', shift: '', note: '', solar: 'none', dst: 'none', dstNote: '', error: '' };
   if (!d.date || !d.time || !d.gender) return out;
   const parts = [];
   if (d.name && d.name.value) parts.push(String(d.name.value));
@@ -12752,26 +12810,56 @@ function obConfirmModel(data) {
     return out;
   }
   const cv = d.city && d.city.value;
-  if (!cv) return out;
   const clockText = obPad2(input.hour) + ':' + obPad2(input.minute);
+  const finalName = corrected.chart.timeName;
+  const sc = corrected.chart.meta && corrected.chart.meta.solarCorrection;
+  /* 按钟表时间直排（不减夏令时、不按经度）的盘：最后落在的时辰和它不一样就要明说 */
+  const clockChart = function () {
+    const plain = Object.assign({}, input.settings);
+    delete plain.dst;
+    return obChartOf(Object.assign({}, input, { longitude: '', settings: plain }));
+  };
+  /* 夏令时：meta.dst 在，就是按它校正了；标准时间退到前一天的要写出来 */
+  const dstMeta = corrected.chart.meta && corrected.chart.meta.dst ? corrected.chart.meta.dst : null;
+  const standardText = dstMeta ? (dstMeta.dayShift < 0 ? t('obDstPrevDay', { time: dstMeta.standard }) : dstMeta.standard) : '';
+  if (d.time.shichen) {
+    if (obDstDay(input)) {
+      out.dst = 'shichen';
+      out.dstNote = t('obDstShichenNote', { name: finalName });
+    }
+  } else if (dstMeta) {
+    out.dst = 'on';
+    if (sc) {
+      out.dstNote = t('obDstOnNote', { clock: clockText, standard: standardText });
+    } else {
+      const plain = clockChart();
+      const plainName = plain.chart ? plain.chart.timeName : '';
+      out.dstNote = plainName && plainName !== finalName
+        ? t('obDstOnShift', { clock: clockText, standard: standardText, name: finalName, clockName: plainName })
+        : t('obDstOnSame', { clock: clockText, standard: standardText, name: finalName });
+    }
+  } else if (input.settings.dst === false) {
+    out.dst = 'off';
+    out.dstNote = t('obDstOffNote', { clock: clockText });
+  }
+  if (!cv) return out;
   if (d.time.shichen) {
     out.solar = 'shichen';
-    out.note = t('obShichenNote', { name: corrected.chart.timeName });
+    out.note = t('obShichenNote', { name: finalName });
     return out;
   }
   if (cv.lon == null) {
-    out.note = t('obNoLonNote', { text: cv.place, clock: clockText, clockName: corrected.chart.timeName });
+    out.note = dstMeta ? t('obNoLonNoteDst', { text: cv.place }) : t('obNoLonNote', { text: cv.place, clock: clockText, clockName: finalName });
     return out;
   }
   if (d.solar && d.solar.value === false) {
     out.solar = 'off';
-    out.note = t('obSolarOffNote', { clock: clockText, clockName: corrected.chart.timeName });
+    out.note = dstMeta ? t('obSolarOffNoteDst', { standard: standardText }) : t('obSolarOffNote', { clock: clockText, clockName: finalName });
     return out;
   }
-  const sc = corrected.chart.meta && corrected.chart.meta.solarCorrection;
   if (!sc) return out;
   out.solar = 'on';
-  const clock = obChartOf(Object.assign({}, input, { longitude: '' }));
+  const clock = clockChart();
   const vars = {
     city: cv.place, lon: cv.lon, solar: sc.solarTime, corrected: corrected.chart.timeName,
     clock: clockText, clockName: clock.chart ? clock.chart.timeName : ''
@@ -12842,6 +12930,7 @@ function obQuestion(step, data, model) {
     case 'city': return [strong(t('obAskCity')), h('small', { key: 'note' }, t(d.time && d.time.shichen ? 'obAskCityNoteShichen' : 'obAskCityNote'))];
     /* 这句生辰是一整句话，窄档里要能折行（.zp-status strong 默认不折行，那是给宫名、星名用的）：加 zp-wrap */
     default: return [t('obConfirmIntro'), br('b1'), h('strong', { key: 'q', className: 'zp-wrap' }, model ? model.summary : ''),
+      model && model.dstNote ? h('small', { key: 'dst' }, model.dstNote) : null,
       model && model.note ? h('small', { key: 'shift' }, model.note) : null];
   }
 }
@@ -12860,6 +12949,7 @@ function OnboardingTalk(props) {
   const inputRef = useRef(null);
   const drawRef = useRef(null);
   const solarRef = useRef(null);
+  const dstRef = useRef(null);
   const mounted = useRef(false);
   const active = !!m.ob;
   const model = useMemo(function () { return confirm ? obConfirmModel(ob.data) : null; }, [ob.data, confirm]);
@@ -12942,10 +13032,20 @@ function OnboardingTalk(props) {
     /* 校正开关：钟点 + 城市时才有。两种状态是同一个按钮（key 不变），点完焦点还在它上面 */
     if (model && (model.solar === 'on' || model.solar === 'off')) {
       const turnOff = model.solar === 'on';
-      chips.push(chip('solar', t(turnOff ? 'obSolarOff' : 'obSolarOn'), function () {
+      /* 旁边还有夏令时开关时把话写全：两个开关挨着，光写「不校正」分不清是哪一个 */
+      const both = model.dst === 'on' || model.dst === 'off';
+      chips.push(chip('solar', t(turnOff ? (both ? 'obSolarOffFull' : 'obSolarOff') : 'obSolarOn'), function () {
         dispatch({ type: 'setSolar', on: !turnOff });
         if (solarRef.current) focusQuietly(solarRef.current);
       }, { ref: solarRef }));
+    }
+    /* 夏令时开关：钟点落在 1986–1991 年的夏令时区间里才有。和上面一样是同一个按钮换字 */
+    if (model && (model.dst === 'on' || model.dst === 'off')) {
+      const dstOff = model.dst === 'on';
+      chips.push(chip('dst', t(dstOff ? 'obDstOff' : 'obDstOn'), function () {
+        dispatch({ type: 'setDst', on: !dstOff });
+        if (dstRef.current) focusQuietly(dstRef.current);
+      }, { ref: dstRef }));
     }
     chips.push(chip('restart', t('obRestart'), function () { dispatch({ type: 'restart' }); }));
   }

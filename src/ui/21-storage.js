@@ -92,6 +92,19 @@ function effectiveLongitude(input) {
 }
 ZWUI.effectiveLongitude = effectiveLongitude;
 
+/* 这个生辰的钟点在不在 1986–1991 年的夏令时区间里（引擎的 dstCheck，不看 settings.dst）：
+   在就是 { clock, standard, dayShift }，不在、排不出来、没有引擎都是 null。input 是条目或表单的形状（isLeap，数字可以是字符串）。
+   夏令时是每张盘的口径：settings.dst === true 是按它校正（先减 1 小时再排），false 是用户关掉，没有这个字段是老条目（不校正）。
+   只有钟点落在区间里的盘才写这个字段。 */
+function dstCheckOf(input) {
+  const x = readingInput(input);
+  try {
+    if (!E || typeof E.dstCheck !== 'function') return null;
+    return E.dstCheck({ calendar: x.calendar, year: x.year, month: x.month, day: x.day, isLeapMonth: x.isLeap, hour: x.hour, minute: x.minute }) || null;
+  } catch (e) { return null; }
+}
+ZWUI.dstCheckOf = dstCheckOf;
+
 /* 命盘 key：生辰 + 排盘口径，不含称呼。
    calendar|year|month|day|leap|hour|minute|gender|longitude|yearDivide,monthDivide,dayDivide,fixLeap[|dst]
    longitude 那一段是 effectiveLongitude（不校正的盘是空的）。

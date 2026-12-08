@@ -95,8 +95,10 @@
 - [x] `21-storage.js`、`26-store.js`（store 本来就把 settings 整份交给引擎，只补了注释）
 
 ### 任务 13：夏令时，引导问答、表单、中宫（§3.8）
-- [ ] 断言（`ui-v6-onboarding.mjs`、`ui-v6-chart.mjs`）：默认校正、开关、时辰的提醒、区间外没有任何字；表单的单选；中宫两种写法
-- [ ] `62-onboarding.js`、`64-sheets.js`、`70-chart.js`、文案
+拆成三个提交：引导问答、生辰表单、中宫和报告。
+- [x] 引导问答：断言（`ui-v6-onboarding.mjs`）默认校正、开关、时辰的提醒、区间外没有任何字；`62-onboarding.js`、`21-storage.js` 的 `dstCheckOf`、文案
+- [ ] 生辰表单：断言（表单的单选、默认值、保存的条目）；`64-sheets.js`、文案
+- [ ] 中宫和报告：断言（`ui-v6-chart.mjs`、`ui-v6-report.mjs`）中宫三种写法、报告的公历那一行；`70-chart.js`、`30-report.js`、文案
 
 ### 任务 14：Host 工具参数（§3.9）
 - [ ] 断言（`verify-tools.mjs` 或 `verify.mjs`）：传 `dst: true` 的输出里有夏令时一行；不传时逐字不变

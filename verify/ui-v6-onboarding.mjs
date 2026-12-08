@@ -304,6 +304,55 @@ export default async function onboardingChecks(t) {
   });
 
   /* ---------------------------------------------------------------- */
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.8）：1986–1991 年的夏令时。黄金用例的合成变体 1988-07-10，男，经度 105.97。
+     钟点落在区间里默认校正（条目带 settings.dst: true），确认步写明并且可以关掉；直接给的时辰不改，只提醒一句。 */
+  safe('夏令时（1986–1991）', () => {
+    const walk = (date, time, city) => [date, time, '男', city].reduce((s, a) => A(s, a), A(R(null, { type: 'start' }), '甲'));
+    const KEYS4 = 'yearDivide,monthDivide,dayDivide,fixLeap';
+    const s = walk('1988年7月10日', '10:30', '105.97');
+    eq('走到确认步', s.step, 5);
+    const input = OB.inputOf(s.data);
+    eq('钟点落在夏令时区间里：条目的口径多一项 dst: true（默认校正）', [Object.keys(input.settings).join(','), input.settings.dst], [KEYS4 + ',dst', true]);
+    const off = R(s, { type: 'setDst', on: false });
+    eq('setDst(false)：记下不按夏令时，留在确认步', [off.step, off.data.dst], [5, { value: false, show: '' }]);
+    eq('关掉之后：条目带 dst: false', OB.inputOf(off.data).settings.dst, false);
+    const on = R(off, { type: 'setDst', on: true });
+    eq('setDst(true)：恢复校正，data 里不留这一项', [Object.keys(on.data), OB.inputOf(on.data).settings.dst], [['name', 'date', 'time', 'gender', 'city'], true]);
+    eq('setDst 不改传进来的状态', 'dst' in s.data, false);
+    eq('不在区间里的生辰（黄金用例）：条目没有 dst', Object.keys(OB.inputOf(s5.data).settings).join(','), KEYS4);
+    eq('同一年的冬天：条目没有 dst', Object.keys(OB.inputOf(walk('1988年1月10日', '10:30', '105.97').data).settings).join(','), KEYS4);
+    const shichen = walk('1988年7月10日', '巳时', '105.97');
+    eq('直接给的时辰：条目没有 dst（只带 trueSolar: false）', Object.keys(OB.inputOf(shichen.data).settings).join(','), KEYS4 + ',trueSolar');
+    const moved = A(R(off, { type: 'editStep', step: 1 }), '1992年5月3日');
+    eq('关掉之后把生日改到区间外：条目没有 dst', [moved.step, Object.keys(OB.inputOf(moved.data).settings).join(',')], [5, KEYS4]);
+
+    const m = OB.confirmModel(s.data);
+    eq('确认句（10:30 @ 东经 105.97，校正着）：先说夏令时，再说真太阳时的结果', [m.dst, m.dstNote, m.solar, m.note],
+      ['on', '当时实行夏令时，钟表 10:30 相当于标准时间 09:30', 'on', '按东经 105.97° 校正后是 08:29，落在辰时（钟表时间 10:30 是巳时）']);
+    const mOff = OB.confirmModel(off.data);
+    eq('关掉夏令时：写明没按它校正，真太阳时照钟表时间算', [mOff.dst, mOff.dstNote, mOff.solar, mOff.note],
+      ['off', '当时实行夏令时，现在没按它校正：钟表时间 10:30 不减 1 小时', 'on', '按东经 105.97° 校正后是 09:29，仍是巳时']);
+    const noCity = OB.confirmModel(walk('1988年7月10日', '09:30', '跳过').data);
+    eq('没填城市、时辰因夏令时换了：这一句里明说', [noCity.dst, noCity.dstNote, noCity.solar, noCity.note],
+      ['on', '当时实行夏令时，钟表 09:30 相当于标准时间 08:30，落在辰时（钟表时间 09:30 是巳时）', 'none', '']);
+    const same = OB.confirmModel(walk('1988年7月10日', '10:30', '跳过').data);
+    eq('没填城市、时辰没换：写「仍是」', same.dstNote, '当时实行夏令时，钟表 10:30 相当于标准时间 09:30，仍是巳时');
+    const midnight = OB.confirmModel(walk('1988年7月10日', '00:30', '跳过').data);
+    eq('零点段：标准时间是前一天', midnight.dstNote, '当时实行夏令时，钟表 00:30 相当于标准时间 前一天 23:30，落在晚子时（钟表时间 00:30 是早子时）');
+    const noLon = OB.confirmModel(walk('1988年7月10日', '10:30', '亚特兰蒂斯').data);
+    eq('出生地没有经度：夏令时照样校正，另一句说不做真太阳时校正', [noLon.dst, noLon.dstNote, noLon.solar, noLon.note],
+      ['on', '当时实行夏令时，钟表 10:30 相当于标准时间 09:30，仍是巳时', 'none', '「亚特兰蒂斯」定不了经度，不做真太阳时校正。点下面的「城市」可以改']);
+    const solarOff = OB.confirmModel(R(s, { type: 'setSolar', on: false }).data);
+    eq('关掉真太阳时、夏令时还开着：按标准时间排', [solarOff.dst, solarOff.dstNote, solarOff.solar, solarOff.note],
+      ['on', '当时实行夏令时，钟表 10:30 相当于标准时间 09:30，仍是巳时', 'off', '按标准时间 09:30 排盘，不做真太阳时校正']);
+    const mShichen = OB.confirmModel(shichen.data);
+    eq('直接给的时辰、生日在夏令时期间：按这个时辰排，多一句提醒，没有开关', [mShichen.dst, mShichen.dstNote, mShichen.solar, mShichen.note],
+      ['shichen', '这一天在夏令时期间。如果巳时是照当时的钟表算的，实际可能早一个时辰，点下面的「时间」可以改', 'shichen', '按巳时排盘，不做真太阳时校正']);
+    const mGolden = OB.confirmModel(s5.data);
+    eq('不在区间里：没有任何夏令时的字', [mGolden.dst, mGolden.dstNote], ['none', '']);
+    eq('同一年的冬天：也没有', [OB.confirmModel(walk('1988年1月10日', '10:30', '105.97').data).dst, OB.confirmModel(walk('1988年1月10日', '巳时', '105.97').data).dstNote], ['none', '']);
+  });
+
   section('v6 引导：完成');
   safe('submit 一路走到完成', () => {
     eq('开始前：命盘库是空的、session.onboarding 是 null', [store.getState().library.length, store.getState().session.onboarding], [0, null]);
@@ -624,6 +673,60 @@ export default async function onboardingChecks(t) {
     rt.unmount();
     store.goHome();
     store.setPanel(false);
+  });
+
+  safe('确认步的夏令时开关', () => {
+    OB.start();
+    for (const a of ['', '1988-7-10', '10:30', '男', '105.97']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    const status = () => findByClass(col(), 'zp-status')[0];
+    eq('1988-07-10 10:30：状态句里先是夏令时那句，再是真太阳时那句（各占一行 small）',
+      find(status(), (n) => n.type === 'small').map((n) => text(n)),
+      ['当时实行夏令时，钟表 10:30 相当于标准时间 09:30', '按东经 105.97° 校正后是 08:29，落在辰时（钟表时间 10:30 是巳时）']);
+    eq('chip 里多一个「不按夏令时」；旁边真太阳时那个开关写全（两个开关挨着，光写「不校正」分不清）', chips(), ['排盘', '不按真太阳时', '不按夏令时', '重新填', '直接填表', '取消']);
+    rt.doc.activeElement = rt.doc.body;
+    rt.click(btn(col(), '不按夏令时'));
+    eq('点了之后：说明换成没按它校正，真太阳时照钟表时间算', find(status(), (n) => n.type === 'small').map((n) => text(n)),
+      ['当时实行夏令时，现在没按它校正：钟表时间 10:30 不减 1 小时', '按东经 105.97° 校正后是 09:29，仍是巳时']);
+    eq('chip 换成「按夏令时校正」', chips(), ['排盘', '不按真太阳时', '按夏令时校正', '重新填', '直接填表', '取消']);
+    ok('点完开关焦点不掉到 body 上', rt.doc.activeElement !== rt.doc.body);
+    rt.click(btn(col(), '按夏令时校正'));
+    eq('再点：回到校正', chips(), ['排盘', '不按真太阳时', '不按夏令时', '重新填', '直接填表', '取消']);
+    rt.click(btn(col(), '排盘'));
+    const e = store.getState().library[0];
+    const c = store.chartOf(e);
+    eq('排盘：条目带 dst: true，排出来是辰时、命宫寅、水二局，标准时间 09:30', [e.input.settings.dst, c.timeName, c.soulBranch, c.fiveElementsClass, c.meta.dst && c.meta.dst.standard],
+      [true, '辰时', '寅', '水二局', '09:30']);
+    rt.unmount();
+    store.goHome();
+    store.setPanel(false);
+
+    OB.start();
+    for (const a of ['', '1988-7-10', '10:30', '男', '105.97']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    rt.click(btn(col(), '不按夏令时'));
+    rt.click(btn(col(), '排盘'));
+    const e2 = store.getState().library[0];
+    const c2 = store.chartOf(e2);
+    eq('关着夏令时排盘：条目带 dst: false，排出来是巳时、命宫丑、金四局', [e2.input.settings.dst, c2.timeName, c2.soulBranch, c2.fiveElementsClass, !!c2.meta.dst], [false, '巳时', '丑', '金四局', false]);
+    rt.unmount();
+    store.goHome();
+    store.setPanel(false);
+
+    OB.start();
+    for (const a of ['', '1988-7-10', '巳时', '男', '105.97']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    eq('直接给的时辰：多一句提醒，没有夏令时开关', [find(status(), (n) => n.type === 'small').map((n) => text(n)), chips()],
+      [['这一天在夏令时期间。如果巳时是照当时的钟表算的，实际可能早一个时辰，点下面的「时间」可以改', '按巳时排盘，不做真太阳时校正'], ['排盘', '重新填', '直接填表', '取消']]);
+    rt.unmount();
+    store.patchSession({ onboarding: null });
+
+    OB.start();
+    for (const a of ['', '1992-5-3', '09:30', '男', '105.97']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    eq('不在区间里（黄金用例）：只有真太阳时那一句，chip 和以前一样', [find(status(), (n) => n.type === 'small').length, chips()], [1, ['排盘', '不校正', '重新填', '直接填表', '取消']]);
+    rt.unmount();
+    store.patchSession({ onboarding: null });
   });
 
   safe('直接给时辰：城市只作记录，确认步没有开关', () => {
