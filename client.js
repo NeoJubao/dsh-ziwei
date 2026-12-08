@@ -2881,7 +2881,7 @@ const DICT = {
     "obAskTimeNote": "记不清，就选个时辰。",
     "obAskGender": "男生还是女生？",
     "obAskCity": "在哪个城市出生？",
-    "obAskCityNote": "用来校正出生时间，不填也行。",
+    "obAskCityNote": "用来按经度校正出生时间，每差 1° 约 4 分钟。填到县、市都行，不填也行。",
     "obAskCityNoteShichen": "你给的是时辰，城市只作出生地记录，不填也行。",
     "obConfirmIntro": "好，我来排这张盘：",
     "obShiftCity": "按{city}（东经 {lon}°）校正后是 {solar}，落在{corrected}（钟表时间 {clock} 是{clockName}）",
@@ -2896,7 +2896,7 @@ const DICT = {
     "obPhDate": "比如 1990年6月15日，或 农历1990年五月廿三",
     "obPhTime": "比如 下午三点半、15:30、申时",
     "obPhGender": "男 或 女",
-    "obPhCity": "城市名，或直接填经度",
+    "obPhCity": "城市或县的名字，或直接填经度",
     "obPhConfirm": "点下面的按钮",
     "obItemName": "称呼",
     "obItemDate": "生日",
@@ -2912,7 +2912,9 @@ const DICT = {
     "obSep": "，",
     "obNameTooLong": "称呼短一点，12 个字以内",
     "obGenderAsk": "点一下「男」或「女」",
-    "obCityUnknown": "没找到「{text}」。换个写法，或直接填经度（如 116.4）；也可以跳过",
+    "obCityAmbiguous": "叫「{text}」的有 {n} 个，点一下是哪个",
+    "obCityRecord": "就记「{text}」，不校正",
+    "obNoLonNote": "「{text}」定不了经度，按钟表时间 {clock} {clockName}排盘。点下面的「城市」可以改",
     "obCityProvince": "「{province}」是省，范围太大，定不了经度。选一个城市，或直接填经度",
     "obLonRange": "经度要在 60 到 140 之间",
     "obCannotChart": "这个生辰排不出来：{reason}",
@@ -3390,7 +3392,7 @@ const DICT = {
     "obAskTimeNote": "If you don't know the exact time, pick a two-hour period.",
     "obAskGender": "Male or female?",
     "obAskCity": "Which city were you born in?",
-    "obAskCityNote": "It corrects the birth time for longitude. You can skip it.",
+    "obAskCityNote": "It corrects the birth time for longitude, about 4 minutes per degree. A county or a city both work, and you can skip it.",
     "obAskCityNoteShichen": "You gave a two-hour period, so the city is only kept as the birthplace. You can skip it.",
     "obConfirmIntro": "Good. I'll draw this chart:",
     "obShiftCity": "Corrected for {city} ({lon}°E), the time is {solar}, which falls in {corrected} (the clock time {clock} is in {clockName}).",
@@ -3405,7 +3407,7 @@ const DICT = {
     "obPhDate": "For example 1990-6-15, or a lunar date such as 农历1990年五月廿三",
     "obPhTime": "For example 15:30",
     "obPhGender": "Male or female",
-    "obPhCity": "A city name in Chinese, or a longitude",
+    "obPhCity": "A city or county name in Chinese, or a longitude",
     "obPhConfirm": "Use the buttons below",
     "obItemName": "Name",
     "obItemDate": "Birthday",
@@ -3421,7 +3423,9 @@ const DICT = {
     "obSep": ", ",
     "obNameTooLong": "Keep the name to 12 characters or fewer.",
     "obGenderAsk": "Pick \"Male\" or \"Female\".",
-    "obCityUnknown": "No match for \"{text}\". Try another spelling, enter a longitude (e.g. 116.4), or skip.",
+    "obCityAmbiguous": "There are {n} places called \"{text}\". Pick one.",
+    "obCityRecord": "Just record \"{text}\", no correction",
+    "obNoLonNote": "\"{text}\" has no longitude to go by, so the clock time {clock} ({clockName}) is used. Use \"City\" below to change it.",
     "obCityProvince": "\"{province}\" is a province, too wide to set a longitude from. Pick a city or enter a longitude.",
     "obLonRange": "The longitude must be between 60 and 140.",
     "obCannotChart": "This birth can't be charted: {reason}",
@@ -12392,13 +12396,15 @@ function HomeView(props) {
  * 状态在 session.onboarding（store.patchSession 写；store 不解读它）：
  *   null                              不在引导里。命盘库为空时首页照样渲染 OnboardingTalk：它把 null 当成第 0 步，
  *                                     第一次回答时才写进 session（所以首页不用在 effect 里先"开始"）。
- *   { step: 0–5, data, calMode: 'solar'|'lunar', error, province? }
+ *   { step: 0–5, data, calMode: 'solar'|'lunar', error, province?, options?, asked? }
  *     step   OB_STEPS 的下标：0 称呼、1 生日、2 时间、3 性别、4 城市、5 确认
  *     data   已答的项 { name?, date?, time?, gender?, city? }，每项 { value, show, short? }；改前面的项时后面的留着。
  *            time 是直接给的时辰时多一个 shichen: true。另有一项不是步骤：solar = { value: false, show: '' }，
  *            用户在确认步关掉了真太阳时校正时才有（改回校正就删掉）
  *     error  上一次回答被拒的原因（解析器或引擎的说明），提示行显示它；答对了清空
  *     province  城市这一步刚答了一个省名（范围太大，定不了经度）时才有：chip 换成这个省的城市；答对、换步就没有了
+ *     options   城市这一步刚答了一个重名的县级单位（鼓楼区）时才有：[{ label, value }]，chip 换成这几个候选
+ *     asked     上面两种情况下用户答的原文。输入框里还是这段字时显示上面的 chip，改了字就换成按输入给的候选
  * obStart()                        开始（或重新开始）引导：session.onboarding = 第 0 步。首页「排一张新盘」调它。
  * function OnboardingTalk({ tier, onDone })
  *   首页对话列（div.zp-col，HOME_TALK）里、日期行（p.zp-date-line）下面的全部内容。首页只要在
@@ -12408,7 +12414,8 @@ function HomeView(props) {
  *   （自己的输入框：正在打的字是组件内状态；占位文字按步换；确认步禁用；提交调 onboardingSubmit）、
  *   p.zp-hint（被拒时加 zp-err）、div.zp-chips > button.zp-chip（这一步的快捷项，见下）。
  *   chip：生日步「公历 / 农历」开关；时间步十二时辰（small 里是起止钟点）+「不确定」；性别步「男 / 女」；
- *   城市步常用城市（刚答了省名时是这个省的城市）+「跳过」；称呼步「跳过」；
+ *   城市步常用城市 +「跳过」（输入框里有字、citySuggest 有结果时换成候选，small 里是它在哪；刚答了省名时是这个省的
+ *   城市加一个「就记『省名』，不校正」；刚答了重名的县时是那几个候选）；称呼步「跳过」；
  *   确认步「排盘」（zp-chip zp-primary）+ 校正开关（钟点 + 城市时才有：「不校正」/「按真太阳时校正」）+「重新填」；
  *   每一步都有「直接填表」（openSheet('birth')）；命盘库为空时「看示例盘」（store.openSample()），否则「取消」
  *   （session.onboarding = null）。这几项都不需要首页做什么。
@@ -12416,8 +12423,8 @@ function HomeView(props) {
  *   由首页播新星诞生、再进命盘；没给 onDone 时自己 store.openChart(entry.id, { tab: 'natal', panel: true })。
  *   焦点：答对一步、点已答项回去改、切公历 / 农历之后，在 effect 里把焦点放回输入框（确认步放到「排盘」上）；
  *   挂载时只有引导是用户开始的（session.onboarding 有值）才抢焦点，空库自动进来的不抢。
- * onboardingSubmit(text) → { ok, error, entry }
- *   按当前这一步读 text（和在输入框里提交一样）。ok：被接受（前进了，或在确认步排好了）；
+ * onboardingSubmit(text, opts?) → { ok, error, entry }
+ *   按当前这一步读 text（和在输入框里提交一样）。opts.record：城市只作记录（「就记它，不校正」那个 chip）。ok：被接受（前进了，或在确认步排好了）；
  *   error：被拒的原因（也写进了 session.onboarding.error）；entry：确认步排好时是新的命盘库条目，否则 null。
  *   它从不打开命盘：打开是 onDone 或上面那条兜底的事。确认步回答「重新填」等于重来。
  *
@@ -12428,6 +12435,9 @@ function HomeView(props) {
  *   （时辰换了要明说：obConfirmModel 用引擎算一遍，比较 chart.timeName），并且可以一键改成不校正。
  *   不校正的条目带 settings.trueSolar === false，经度照常记下（见 21-storage 的 effectiveLongitude）。
  * - 城市答的是省名：留在这一步，说明定不了经度，把这个省的城市给成 chip。
+ * - 城市这一步不拦人（spec 2026-12-08_novice-feedback §3.5）：查不到的名字照收，记作出生地、不校正
+ *   （value.lon 是 null），确认步写明按钟表时间排；时间是直接给的时辰时，城市填什么都收（省名、重名的县也收）；
+ *   留在这一步的只有三种：省名和重名的县（钟点时，都给了可点的出口）、超出 60–140 的数字。
  * - 生辰排不出来（引擎拒绝）：留在当前这一步并说明原因；生日这一步答完就先用引擎验一遍。
  * - 条目是 v5 的形状（store.addChart → libraryInput：id = lib-<毫秒>、input.isLeap、settings 取 DEFAULT_FORM），
  *   不直接写 storage。
@@ -12439,6 +12449,8 @@ function HomeView(props) {
 const OB_STEPS = ['name', 'date', 'time', 'gender', 'city', 'confirm'];
 const OB_CONFIRM = 5;
 const OB_NAME_MAX = 12;
+/* 城市这一步边打边给的候选，最多几个 */
+const OB_SUGGEST_MAX = 8;
 const OB_ITEM_KEYS = { name: 'obItemName', date: 'obItemDate', time: 'obItemTime', gender: 'obItemGender', city: 'obItemCity' };
 const OB_ASK_KEYS = ['obAskName', 'obAskDate', 'obAskTime', 'obAskGender', 'obAskCity', 'obConfirmIntro'];
 const OB_PLACEHOLDER_KEYS = ['obPhName', 'obPhDate', 'obPhTime', 'obPhGender', 'obPhCity', 'obPhConfirm'];
@@ -12489,7 +12501,8 @@ function obInputOf(data) {
     year: dv ? dv.y : 0, month: dv ? dv.m : 0, day: dv ? dv.d : 0, isLeap: !!(dv && dv.leap),
     hour: tv ? tv.h : 0, minute: tv ? tv.m : 0,
     gender: d.gender && d.gender.value === 'female' ? 'female' : 'male',
-    longitude: cv ? String(cv.lon) : '', city: cv ? String(cv.text || '') : '', place: cv ? String(cv.place || '') : '',
+    /* 出生地可以没有经度（查不到的名字、只记了省）：这时 longitude 是空串 */
+    longitude: cv && cv.lon != null ? String(cv.lon) : '', city: cv ? String(cv.text || '') : '', place: cv ? String(cv.place || '') : '',
     occupation: '',
     settings: solarOff ? Object.assign({}, DEFAULT_FORM.settings, { trueSolar: false }) : Object.assign({}, DEFAULT_FORM.settings)
   };
@@ -12541,30 +12554,38 @@ function obParseGender(text) {
   return { error: t('obGenderAsk') };
 }
 
-function obParseCity(text) {
+/* 城市。record：只作记录（时间是直接给的时辰，或用户点了「就记它，不校正」）——省名、重名的县不再留人。
+ * 查不到的名字总是照收：{ lon: null, place: 原文 }，按钟表时间排，确认步会写明。 */
+function obParseCity(text, record) {
   const raw = String(text == null ? '' : text).trim();
   if (!raw || obIsWord(raw, 'obSkip')) return { value: null, show: t('obNoCity') };
   const r = parseBirthplace(raw);
   if (r.kind === 'city') return { value: { lon: r.lon, place: r.city, text: raw }, show: r.city };
   if (r.kind === 'number') return { value: { lon: r.lon, place: '', text: raw }, show: t('obLonShow', { lon: r.lon }) };
-  if (r.kind === 'province') return { error: t('obCityProvince', { province: r.province }), province: r.province };
   if (/^-?\d+(\.\d+)?$/.test(raw)) return { error: t('obLonRange') };
-  return { error: t('obCityUnknown', { text: raw }) };
+  if (!record && r.kind === 'province') return { error: t('obCityProvince', { province: r.province }), province: r.province, asked: raw };
+  if (!record && r.kind === 'ambiguous') {
+    return {
+      error: t('obCityAmbiguous', { text: raw, n: r.options.length }), asked: raw,
+      options: r.options.map(function (o) { return { label: o.label, value: o.value }; })
+    };
+  }
+  return { value: { lon: null, place: raw, text: raw }, show: raw };
 }
 
-function obParse(key, text, calMode) {
+function obParse(key, text, calMode, record) {
   if (key === 'name') return obParseName(text);
   if (key === 'date') return obParseDate(text, calMode);
   if (key === 'time') return obParseTime(text);
   if (key === 'gender') return obParseGender(text);
-  return obParseCity(text);
+  return obParseCity(text, record);
 }
 
 /* ---------------- reducer（纯函数） ----------------
- * action：{ type: 'start' } | { type: 'answer', text } | { type: 'editStep', step } | { type: 'setCalendar', mode }
+ * action：{ type: 'start' } | { type: 'answer', text, record? } | { type: 'editStep', step } | { type: 'setCalendar', mode }
  *       | { type: 'setSolar', on } | { type: 'restart' } | { type: 'cancel' } | { type: 'fail', error }
  * state 为 null 时按第 0 步算（start / cancel 除外）。cancel 返回 null。 */
-/* 下一个状态：只带四个固定字段。province 是「刚答了省名」这一刻的事，任何变化之后都不留（要留的那一处自己加） */
+/* 下一个状态：只带四个固定字段。province / options / asked 是「刚答了省名、重名的县」这一刻的事，任何变化之后都不留（要留的那一处自己加） */
 function obNext(s, patch) {
   return Object.assign({ step: s.step, data: s.data, calMode: s.calMode, error: s.error }, patch || null);
 }
@@ -12593,8 +12614,16 @@ function obReduce(state, action) {
   if (a.type !== 'answer') return s;
   if (s.step >= OB_CONFIRM) return obIsWord(a.text, 'obRestart') ? obFresh(s.calMode) : s;
   const key = OB_STEPS[s.step];
-  const r = obParse(key, a.text, s.calMode);
-  if (r.error) return obNext(s, r.province ? { error: r.error, province: r.province } : { error: r.error });
+  /* 城市只作记录：用户点了「就记它」，或时间是直接给的时辰 */
+  const record = key === 'city' && (a.record === true || !!(s.data.time && s.data.time.shichen));
+  const r = obParse(key, a.text, s.calMode, record);
+  if (r.error) {
+    const stay = { error: r.error };
+    if (r.province) stay.province = r.province;
+    if (r.options) stay.options = r.options;
+    if (r.asked) stay.asked = r.asked;
+    return obNext(s, stay);
+  }
   const data = Object.assign({}, s.data);
   data[key] = r;
   /* 改前面的项时后面的答案留着：跳到下一个还没答的步，都答了就回到确认步 */
@@ -12605,9 +12634,10 @@ function obReduce(state, action) {
 
 /* ---------------- 确认句 ----------------
  * { summary, shift, note, solar, error }：summary 是将要排的生辰（称呼、日期 时间、性别、城市）；
- * solar 是校正的状态：'none'（没填城市，没什么可校正的）/ 'on'（钟点 + 城市，校正着）/ 'off'（用户关掉了）/
+ * solar 是校正的状态：'none'（没填城市，或出生地没有经度，没什么可校正的）/ 'on'（钟点 + 城市，校正着）/ 'off'（用户关掉了）/
  *   'shichen'（直接给的时辰，不校正，也没有开关）；
- * note 是说明校正情况的那句（solar 是 none 时没有）：校正着就写出校正后的钟点和时辰，关掉或时辰就写明不校正；
+ * note 是说明校正情况的那句（没填城市时没有）：校正着就写出校正后的钟点和时辰，关掉或时辰就写明不校正，
+ *   出生地没有经度（钟点时）就写明按钟表时间排、可以回去改；
  * shift 在校正着、校正后的时辰（chart.timeName）和按钟表时间的不一样时才有（这时 note 就是它）；
  * error 是引擎排不出来的原因。 */
 function obConfirmModel(data) {
@@ -12632,6 +12662,10 @@ function obConfirmModel(data) {
   if (d.time.shichen) {
     out.solar = 'shichen';
     out.note = t('obShichenNote', { name: corrected.chart.timeName });
+    return out;
+  }
+  if (cv.lon == null) {
+    out.note = t('obNoLonNote', { text: cv.place, clock: clockText, clockName: corrected.chart.timeName });
     return out;
   }
   if (d.solar && d.solar.value === false) {
@@ -12680,7 +12714,7 @@ function obFinish() {
   return entry;
 }
 
-function onboardingSubmit(text) {
+function onboardingSubmit(text, opts) {
   const store = appStore();
   const cur = store.getState().session.onboarding || OB_IDLE;
   if (cur.step >= OB_CONFIRM && !obIsWord(text, 'obRestart')) {
@@ -12689,7 +12723,7 @@ function onboardingSubmit(text) {
     const now = store.getState().session.onboarding;
     return { ok: false, error: (now && now.error) || '', entry: null };
   }
-  const next = obReduce(cur, { type: 'answer', text: text });
+  const next = obReduce(cur, { type: 'answer', text: text, record: !!(opts && opts.record) });
   store.patchSession({ onboarding: next });
   return next.error ? { ok: false, error: next.error, entry: null } : { ok: true, error: '', entry: null };
 }
@@ -12709,8 +12743,8 @@ function obQuestion(step, data, model) {
     case 'date': return [d.name && d.name.value ? t('obAskDateTo', { name: d.name.value }) : null, strong(t('obAskDate')), br('b1'), t('obAskDateNote')];
     case 'time': return [strong(t('obAskTime')), br('b1'), t('obAskTimeNote')];
     case 'gender': return [strong(t('obAskGender'))];
-    case 'city': return [strong(t('obAskCity')), br('b1'), t(d.time && d.time.shichen ? 'obAskCityNoteShichen' : 'obAskCityNote')];
-    /* 校正说明用小字另起一行（small）：它是一句补充，和问题同样大会把对话栏顶得很高 */
+    /* 城市这步的说明和确认步的校正说明都用小字另起一行（small）：它们是补充，和问题同样大会把对话栏顶得很高 */
+    case 'city': return [strong(t('obAskCity')), h('small', { key: 'note' }, t(d.time && d.time.shichen ? 'obAskCityNoteShichen' : 'obAskCityNote'))];
     /* 这句生辰是一整句话，窄档里要能折行（.zp-status strong 默认不折行，那是给宫名、星名用的）：加 zp-wrap */
     default: return [t('obConfirmIntro'), br('b1'), h('strong', { key: 'q', className: 'zp-wrap' }, model ? model.summary : ''),
       model && model.note ? h('small', { key: 'shift' }, model.note) : null];
@@ -12753,8 +12787,8 @@ function OnboardingTalk(props) {
     if (typeof props.onDone === 'function') props.onDone(entry);
     else appStore().openChart(entry.id, { tab: 'natal', panel: true });
   };
-  const answer = function (value) {
-    const r = onboardingSubmit(value);
+  const answer = function (value, opts) {
+    const r = onboardingSubmit(value, opts);
     if (r.ok) setText('');
     if (r.entry) finishWith(r.entry);
   };
@@ -12784,10 +12818,22 @@ function OnboardingTalk(props) {
     chips.push(chip('female', t('obFemale'), function () { answer(t('obFemale')); }));
   }
   if (kind === 'city') {
-    const inProvince = ob.province && CITY_TABLE[ob.province] ? Object.keys(CITY_TABLE[ob.province]) : null;
+    /* 刚被留在这一步（省名、重名的县），而且输入框里还是那段字：给当时的出口。改了字就按输入给候选 */
+    const typed = text.trim();
+    const held = ob.asked != null && typed === ob.asked;
+    const inProvince = held && ob.province && CITY_TABLE[ob.province] ? Object.keys(CITY_TABLE[ob.province]) : null;
+    const sameName = held && ob.options && ob.options.length ? ob.options : null;
+    const suggest = !held && typed ? citySuggest(typed, OB_SUGGEST_MAX) : [];
     if (inProvince) {
       /* 刚答了省名：给这个省的城市。带着省去答（青海的海南州单写「海南」是省） */
       inProvince.forEach(function (nm) { chips.push(chip('pcity-' + nm, nm, function () { answer(ob.province + nm); })); });
+      chips.push(chip('record', t('obCityRecord', { text: ob.asked }), function () { answer(ob.asked, { record: true }); }));
+    } else if (sameName) {
+      sameName.forEach(function (o, i) { chips.push(chip('same-' + i, o.label, function () { answer(o.value); })); });
+    } else if (suggest.length) {
+      suggest.forEach(function (o, i) {
+        chips.push(chip('sug-' + i, o.note ? [o.label, h('small', { key: 'n' }, o.note)] : o.label, function () { answer(o.value); }));
+      });
     } else {
       const values = obZhList('obQuickCities');
       const shown = String(t('obQuickCities')).split('|');

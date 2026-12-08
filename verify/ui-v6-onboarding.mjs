@@ -126,8 +126,10 @@ export default async function onboardingChecks(t) {
     const g2 = A(Object.assign({}, s5, { step: 3 }), 'Female');
     const g3 = A(Object.assign({}, s5, { step: 3 }), 'male');
     eq('性别：女生 → female，Female → female，male → male', [g1.data.gender.value, g2.data.gender.value, g3.data.gender.value], ['female', 'female', 'male']);
+    /* 2026-12-08（spec 2026-12-08_novice-feedback §3.5）：查不到不再拦人，记作出生地、不校正 */
     const c0 = A(Object.assign({}, s5, { step: 4 }), '火星');
-    eq('查不到的城市：留在第 4 步，说可以换写法、填经度或跳过', [c0.step, c0.error], [4, '没找到「火星」。换个写法，或直接填经度（如 116.4）；也可以跳过']);
+    eq('查不到的城市：照收，到确认步；没有经度，原文记作出生地', [c0.step, c0.error, c0.data.city],
+      [5, '', { value: { lon: null, place: '火星', text: '火星' }, show: '火星' }]);
     const c1 = A(Object.assign({}, s5, { step: 4 }), '200');
     eq('经度超出范围：说明范围', [c1.step, c1.error], [4, '经度要在 60 到 140 之间']);
     const c2 = A(Object.assign({}, s5, { step: 4 }), '四川成都');
@@ -200,7 +202,36 @@ export default async function onboardingChecks(t) {
     eq('再答到市：前进，状态里不再留着省', [p2.step, p2.data.city, 'province' in p2], [5, { value: { lon: 105.4, place: '泸州', text: '四川泸州' }, show: '泸州' }, false]);
     eq('省名之后换步：不再留着省', 'province' in R(p1, { type: 'editStep', step: 2 }), false);
     const p3 = A(p1, '火星');
-    eq('省名之后又答了查不到的：换成查不到的说明，不再留着省', [p3.step, p3.error, 'province' in p3], [4, '没找到「火星」。换个写法，或直接填经度（如 116.4）；也可以跳过', false]);
+    eq('省名之后又答了查不到的：照收、前进，不再留着省', [p3.step, p3.error, 'province' in p3, p3.data.city.value], [5, '', false, { lon: null, place: '火星', text: '火星' }]);
+  });
+
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.5）：城市这一步不拦人 */
+  safe('reducer 城市：县级、重名、只作记录', () => {
+    const atCity = Object.assign({}, s5, { step: 4 });
+    const k1 = A(atCity, '耒阳市');
+    eq('县级市：前进，经度 112.8，记下显示名', [k1.step, k1.data.city], [5, { value: { lon: 112.8, place: '耒阳', text: '耒阳市' }, show: '耒阳' }]);
+    const a1 = A(atCity, '鼓楼区');
+    eq('重名的县级单位：留在第 4 步，说有几个，带着候选和问的原文', [a1.step, a1.error, a1.options, a1.asked],
+      [4, '叫「鼓楼区」的有 4 个，点一下是哪个', [{ label: '南京鼓楼区', value: '南京鼓楼区' }, { label: '徐州鼓楼区', value: '徐州鼓楼区' },
+        { label: '福州鼓楼区', value: '福州鼓楼区' }, { label: '开封鼓楼区', value: '开封鼓楼区' }], '鼓楼区']);
+    const a2 = A(a1, '南京鼓楼区');
+    eq('选了候选：前进，经度 118.8，状态里不再留着候选', [a2.step, a2.data.city, 'options' in a2, 'asked' in a2],
+      [5, { value: { lon: 118.8, place: '南京鼓楼区', text: '南京鼓楼区' }, show: '南京鼓楼区' }, false, false]);
+    eq('重名之后换步：不再留着候选', 'options' in R(a1, { type: 'editStep', step: 2 }), false);
+    const p1 = A(atCity, '四川省');
+    eq('省名：留在第 4 步，记下问的原文', [p1.step, p1.province, p1.asked], [4, '四川', '四川省']);
+    const p2 = R(p1, { type: 'answer', text: p1.asked, record: true });
+    eq('省名之后选「就记它」：前进，没有经度，原文记作出生地', [p2.step, p2.error, p2.data.city, 'province' in p2],
+      [5, '', { value: { lon: null, place: '四川省', text: '四川省' }, show: '四川省' }, false]);
+    eq('「就记它」对认得的城市照常给经度', R(atCity, { type: 'answer', text: '成都', record: true }).data.city.value, { lon: 104.1, place: '成都', text: '成都' });
+    /* 时间是直接给的时辰：城市只作记录，填什么都收 */
+    const asShichen = Object.assign({}, atCity, { data: Object.assign({}, s5.data, { time: { value: { h: 6, m: 0 }, show: '卯时', short: '卯时', shichen: true } }) });
+    const rec = (text) => { const r = A(asShichen, text); return [r.step, r.error, r.data.city && r.data.city.value]; };
+    eq('时辰 + 省名 / 重名 / 查不到：都直接收下、前进',
+      [rec('四川'), rec('鼓楼区'), rec('某某村')],
+      [[5, '', { lon: null, place: '四川', text: '四川' }], [5, '', { lon: null, place: '鼓楼区', text: '鼓楼区' }], [5, '', { lon: null, place: '某某村', text: '某某村' }]]);
+    eq('时辰 + 认得的地方：经度照常记下', rec('耒阳'), [5, '', { lon: 112.8, place: '耒阳', text: '耒阳' }]);
+    eq('时辰 + 超出范围的数字：仍然说明范围', [A(asShichen, '200').step, A(asShichen, '200').error], [4, '经度要在 60 到 140 之间']);
   });
 
   safe('reducer 重来与取消', () => {
@@ -246,6 +277,13 @@ export default async function onboardingChecks(t) {
     eq('直接给的时辰、没填城市：没什么可校正的，不提', [OB.confirmModel(dawnNoCity).solar, OB.confirmModel(dawnNoCity).note], ['none', '']);
     const bad = Object.assign({}, s5.data, { date: { value: { lunar: false, y: 1900, m: 1, d: 15, leap: false }, show: '1900年1月15日' } });
     eq('排不出来的生辰：带上引擎的原因', OB.confirmModel(bad).error, '这个生辰排不出来：公历日期需在 1900-01-31 至 2100-12-31 之间');
+    /* 2026-12-08：没有经度的出生地（查不到的、只记了省的） */
+    const mars = Object.assign({}, s5.data, { city: { value: { lon: null, place: '火星', text: '火星' }, show: '火星' } });
+    const mMars = OB.confirmModel(mars);
+    eq('出生地没有经度（钟点）：写明按钟表时间排、可以回去改；没有开关', [mMars.summary, mMars.solar, mMars.note, mMars.shift, mMars.error],
+      ['甲，1992年5月3日 09:30 巳时，男，火星', 'none', '「火星」定不了经度，按钟表时间 09:30 巳时排盘。点下面的「城市」可以改', '', '']);
+    const dawnMars = Object.assign({}, dawn, { city: mars.city });
+    eq('出生地没有经度（时辰）：和别的时辰一样，按这个时辰排', [OB.confirmModel(dawnMars).solar, OB.confirmModel(dawnMars).note], ['shichen', '按卯时排盘，不做真太阳时校正']);
   });
 
   safe('inputOf', () => {
@@ -261,6 +299,8 @@ export default async function onboardingChecks(t) {
     eq('inputOf：钟点 + 关掉校正 → settings.trueSolar === false',
       OB.inputOf(Object.assign({}, s5.data, { solar: { value: false, show: '' } })).settings, OFF_SETTINGS);
     eq('inputOf：钟点、没关校正 → settings 里没有 trueSolar', 'trueSolar' in OB.inputOf(s5.data).settings, false);
+    const marsIn = OB.inputOf(Object.assign({}, s5.data, { city: { value: { lon: null, place: '火星', text: '火星' }, show: '火星' } }));
+    eq('inputOf：出生地没有经度 → longitude 是空串（不是 "null"），原文记在 city 和 place', [marsIn.longitude, marsIn.city, marsIn.place], ['', '火星', '火星']);
   });
 
   /* ---------------------------------------------------------------- */
@@ -468,20 +508,95 @@ export default async function onboardingChecks(t) {
     OB.start();
     for (const a of ['', '1992-2-3', '06:00', '男']) OB.submit(a);
     rt.mount(h(Col, {}));
-    eq('钟点答完到城市这步：说明是用来校正的', text(findByClass(col(), 'zp-status')[0]), '在哪个城市出生？用来校正出生时间，不填也行。');
+    eq('钟点答完到城市这步：说明是用来校正的、每度约 4 分钟、可以填到县', text(findByClass(col(), 'zp-status')[0]),
+      '在哪个城市出生？用来按经度校正出生时间，每差 1° 约 4 分钟。填到县、市都行，不填也行。');
+    eq('城市这步的占位文字', attr(askInput(), 'placeholder'), '城市或县的名字，或直接填经度');
+    eq('说明是一句补充，用小字另起一行（small），不和问题一样大', find(findByClass(col(), 'zp-status')[0], (n) => n.type === 'small').map(text),
+      ['用来按经度校正出生时间，每差 1° 约 4 分钟。填到县、市都行，不填也行。']);
     typeInto(askInput(), '四川');
     submitForm();
     const hint = findByClass(col(), 'zp-hint')[0];
     eq('答「四川」：不前进，提示是省（zp-err）', [store.getState().session.onboarding.step, text(hint), classesOf(hint).includes('zp-err')],
       [4, '「四川」是省，范围太大，定不了经度。选一个城市，或直接填经度', true]);
-    eq('chip 换成四川的 21 个城市，后面还是跳过、直接填表、取消', chips(), [
+    eq('chip 换成四川的 21 个城市，再加一个「就记四川，不校正」，后面还是跳过、直接填表、取消', chips(), [
       '成都', '自贡', '攀枝花', '泸州', '德阳', '绵阳', '广元', '遂宁', '内江', '乐山', '南充', '眉山', '宜宾', '广安', '达州', '雅安', '巴中', '资阳', '阿坝', '甘孜', '凉山',
-      '跳过', '直接填表', '取消']);
+      '就记「四川」，不校正', '跳过', '直接填表', '取消']);
+    typeInto(askInput(), '泸');
+    eq('接着改输入框里的字：换成按输入给的候选，「就记」那一项不在了', [chips().slice(0, 3), chips().includes('就记「四川」，不校正')], [['泸州四川', '泸溪县湖南湘西', '泸县四川泸州'], false]);
+    typeInto(askInput(), '四川');
     rt.click(btn(col(), '泸州'));
     const ob = store.getState().session.onboarding;
     eq('点泸州：到确认步，经度 105.4', [ob.step, ob.data.city.value.lon, ob.data.city.value.place, ob.data.city.show], [5, 105.4, '泸州', '泸州']);
     rt.click(find(col(), (n) => n.type === 'button' && text(n) === '城市 泸州')[0]);
     eq('回到城市这步：chip 恢复成常用城市', chips(), ['北京', '上海', '广州', '深圳', '成都', '杭州', '武汉', '西安', '跳过', '直接填表', '取消']);
+    rt.unmount();
+    store.patchSession({ onboarding: null });
+  });
+
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.5）：城市这一步不拦人 */
+  safe('城市：边打边出候选、重名、查不到', () => {
+    const QUICK = ['北京', '上海', '广州', '深圳', '成都', '杭州', '武汉', '西安', '跳过', '直接填表', '取消'];
+    const status = () => text(findByClass(col(), 'zp-status')[0]);
+    const hint = () => findByClass(col(), 'zp-hint')[0];
+    OB.start();
+    for (const a of ['', '1992-2-3', '06:00', '男']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    typeInto(askInput(), '耒');
+    eq('输入框里有字：常用城市换成候选（名字 + 在哪），其余 chip 不变', chips(), ['耒阳湖南衡阳', '跳过', '直接填表', '取消']);
+    eq('「在哪」放在 small 里', find(findByClass(col(), 'zp-chip')[0], (n) => n.type === 'small').map(text), ['湖南衡阳']);
+    typeInto(askInput(), 'qq');
+    eq('没有候选时还是常用城市', chips(), QUICK);
+    typeInto(askInput(), '');
+    eq('清空输入框：恢复常用城市', chips(), QUICK);
+    typeInto(askInput(), '衡阳');
+    eq('候选最多 8 个', chips(), ['衡阳湖南', '衡阳县湖南', '衡南县湖南衡阳', '衡山县湖南衡阳', '衡东县湖南衡阳', '祁东县湖南衡阳', '耒阳湖南衡阳', '常宁湖南衡阳', '跳过', '直接填表', '取消']);
+    rt.click(findByClass(col(), 'zp-chip')[6]);
+    let ob = store.getState().session.onboarding;
+    eq('点候选「耒阳」：到确认步，经度 112.8，输入框清空', [ob.step, ob.data.city.value, attr(askInput(), 'value')], [5, { lon: 112.8, place: '耒阳', text: '耒阳' }, '']);
+    eq('确认句按耒阳校正', status(), '好，我来排这张盘：1992年2月3日 06:00 卯时，男，耒阳按耒阳（东经 112.8°）校正后是 05:17，仍是卯时');
+
+    rt.click(find(col(), (n) => n.type === 'button' && text(n) === '城市 耒阳')[0]);
+    typeInto(askInput(), '鼓楼区');
+    submitForm();
+    eq('重名：不前进，说有 4 个', [store.getState().session.onboarding.step, text(hint())], [4, '叫「鼓楼区」的有 4 个，点一下是哪个']);
+    eq('chip 是四个候选，后面还是跳过、直接填表、取消', chips(), ['南京鼓楼区', '徐州鼓楼区', '福州鼓楼区', '开封鼓楼区', '跳过', '直接填表', '取消']);
+    rt.click(btn(col(), '福州鼓楼区'));
+    ob = store.getState().session.onboarding;
+    eq('点「福州鼓楼区」：到确认步，经度 119.3', [ob.step, ob.data.city.value], [5, { lon: 119.3, place: '福州鼓楼区', text: '福州鼓楼区' }]);
+
+    rt.click(find(col(), (n) => n.type === 'button' && text(n) === '城市 福州鼓楼区')[0]);
+    typeInto(askInput(), '某某村');
+    submitForm();
+    ob = store.getState().session.onboarding;
+    eq('查不到：照收，到确认步', [ob.step, ob.error, ob.data.city.value], [5, '', { lon: null, place: '某某村', text: '某某村' }]);
+    eq('确认句写明定不了经度、按钟表时间排、可以回去改', status(),
+      '好，我来排这张盘：1992年2月3日 06:00 卯时，男，某某村「某某村」定不了经度，按钟表时间 06:00 卯时排盘。点下面的「城市」可以改');
+    eq('没有经度就没有校正开关', chips(), ['排盘', '重新填', '直接填表', '取消']);
+    rt.click(btn(col(), '排盘'));
+    const e = store.getState().library[0];
+    eq('排出的条目：经度是空串，出生地是原文', [e.input.longitude, e.input.place, e.input.city, 'trueSolar' in e.input.settings], ['', '某某村', '某某村', false]);
+    rt.unmount();
+    store.goHome();
+    store.setPanel(false);
+
+    OB.start();
+    for (const a of ['', '1992-2-3', '06:00', '男']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    typeInto(askInput(), '四川');
+    submitForm();
+    rt.click(btn(col(), '就记「四川」，不校正'));
+    ob = store.getState().session.onboarding;
+    eq('省名之后点「就记四川，不校正」：到确认步，没有经度', [ob.step, ob.data.city.value, attr(askInput(), 'value')], [5, { lon: null, place: '四川', text: '四川' }, '']);
+    rt.unmount();
+    store.patchSession({ onboarding: null });
+
+    OB.start();
+    for (const a of ['', '1992-2-3', '卯时', '男']) OB.submit(a);
+    rt.mount(h(Col, {}));
+    typeInto(askInput(), '四川');
+    submitForm();
+    ob = store.getState().session.onboarding;
+    eq('直接给的时辰 + 省名：直接收下', [ob.step, ob.data.city.value], [5, { lon: null, place: '四川', text: '四川' }]);
     rt.unmount();
     store.patchSession({ onboarding: null });
   });
