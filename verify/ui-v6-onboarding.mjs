@@ -744,9 +744,32 @@ export default async function onboardingChecks(t) {
     type3(city(), '耒阳');
     eq('县级市：按它的经度校正', text(hintOf()), '按耒阳（东经 112.8°）校正真太阳时');
     type3(city(), '鼓楼区');
-    eq('重名的县级单位：不猜是哪一个，先按钟表时间（zp-err），输入的字留作出生地',
-      [classesOf(hintOf()).includes('zp-err'), JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').place, JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').longitude],
-      [true, '鼓楼区', '']);
+    eq('重名的县级单位：不猜是哪一个，列出是哪几个、请写全（zp-err），先按钟表时间；输入的字留作出生地',
+      [text(hintOf()), classesOf(hintOf()).includes('zp-err'), JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').place, JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').longitude],
+      ['叫「鼓楼区」的有 4 个：南京鼓楼区、徐州鼓楼区、福州鼓楼区、开封鼓楼区。写全了才能按经度校正，先按钟表时间排盘', true, '鼓楼区', '']);
+    type3(city(), '南京鼓楼区');
+    eq('写全了：按它的经度校正', text(hintOf()), '按南京鼓楼区（东经 118.8°）校正真太阳时');
+    /* 下拉候选随输入变（citySuggest），不再一次列出全部城市 */
+    const options = () => find(fieldOf(sheet(), '出生城市（选填）'), (n) => n.type === 'option').map((n) => [attr(n, 'value'), attr(n, 'label')]);
+    const listId = () => attr(find(fieldOf(sheet(), '出生城市（选填）'), (n) => n.type === 'datalist')[0], 'id');
+    eq('输入框的 list 指向这个 datalist', attr(city(), 'list'), listId());
+    type3(city(), '耒');
+    eq('打「耒」：候选是耒阳，label 写它在哪', options(), [['耒阳', '湖南衡阳']]);
+    eq('字还没打完、但有候选：不出红字「没找到」，说有哪些候选',
+      [text(hintOf()), classesOf(hintOf()).includes('zp-err')],
+      ['还没认出「耒」。是不是：耒阳？可以从下拉里选，或接着写全', false]);
+    type3(city(), '衡');
+    eq('候选多的时候说明里只举前 4 个', text(hintOf()), '还没认出「衡」。是不是：衡水、衡阳、衡阳县、衡南县？可以从下拉里选，或接着写全');
+    type3(city(), '亚特兰蒂斯');
+    eq('一个候选都没有：还是「没找到」（zp-err），下拉是空的',
+      [text(hintOf()), classesOf(hintOf()).includes('zp-err'), options()],
+      ['没找到「亚特兰蒂斯」，先按钟表时间排盘。可以换个写法，或直接填经度（如 116.4）', true, []]);
+    type3(city(), '衡阳');
+    eq('打「衡阳」：衡阳、衡阳县，再是它下面的县和县级市，然后是区；最多 12 个', options().map((o) => o[0]),
+      ['衡阳', '衡阳县', '衡南县', '衡山县', '衡东县', '祁东县', '耒阳', '常宁', '衡阳珠晖区', '衡阳雁峰区', '衡阳石鼓区', '衡阳蒸湘区']);
+    type3(city(), '');
+    eq('空着：给几个常用城市', options().map((o) => o[0]), ['北京', '上海', '广州', '深圳', '成都', '杭州', '武汉', '西安']);
+    eq('占位文字举了一个县级市', attr(city(), 'placeholder'), '如 成都、义乌，或直接填经度');
     type3(city(), '105.97');
     eq('经度数字', text(hintOf()), '按东经 105.97° 校正真太阳时');
   });

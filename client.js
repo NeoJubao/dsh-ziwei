@@ -2943,13 +2943,15 @@ const DICT = {
     "sheetMinute": "分",
     "sheetGender": "性别",
     "sheetCity": "出生城市（选填）",
-    "sheetCityPh": "如 北京、成都，或直接填经度",
+    "sheetCityPh": "如 成都、义乌，或直接填经度",
     "sheetCityHintEmpty": "不填就按钟表时间排盘",
     "sheetCityHintCity": "按{city}（东经 {lon}°）校正真太阳时",
     "sheetCityHintLon": "按东经 {lon}° 校正真太阳时",
     "sheetCityHintOffCity": "按钟表时间排盘，{city}只作出生地记录",
     "sheetCityHintOffLon": "按钟表时间排盘，不按经度校正",
     "sheetCityHintProvince": "「{province}」是省，范围太大，定不了经度。请填到市，如 {cities}",
+    "sheetCityHintAmbiguous": "叫「{text}」的有 {n} 个：{options}。写全了才能按经度校正，先按钟表时间排盘",
+    "sheetCityHintTyping": "还没认出「{text}」。是不是：{options}？可以从下拉里选，或接着写全",
     "sheetCityHintUnknown": "没找到「{text}」，先按钟表时间排盘。可以换个写法，或直接填经度（如 116.4）",
     "sheetSolar": "真太阳时",
     "sheetSolarOn": "校正",
@@ -3454,13 +3456,15 @@ const DICT = {
     "sheetMinute": "Minute",
     "sheetGender": "Gender",
     "sheetCity": "Birth city (optional)",
-    "sheetCityPh": "e.g. Beijing in Chinese, or a longitude",
+    "sheetCityPh": "A city or county in Chinese, or a longitude",
     "sheetCityHintEmpty": "Leave empty to use clock time",
     "sheetCityHintCity": "True solar time from {city} ({lon}°E)",
     "sheetCityHintLon": "True solar time from {lon}°E",
     "sheetCityHintOffCity": "Using clock time; {city} is only kept as the birthplace",
     "sheetCityHintOffLon": "Using clock time; the longitude is not used",
     "sheetCityHintProvince": "\"{province}\" is a province, too wide to set a longitude from. Enter a city, e.g. {cities}",
+    "sheetCityHintAmbiguous": "There are {n} places called \"{text}\": {options}. Enter the full name to correct for longitude. Using clock time for now.",
+    "sheetCityHintTyping": "\"{text}\" isn't recognised yet. Did you mean {options}? Pick one from the list or keep typing.",
     "sheetCityHintUnknown": "No match for \"{text}\", using clock time. Try another spelling or enter a longitude (e.g. 116.4)",
     "sheetSolar": "True solar time",
     "sheetSolarOn": "Correct",
@@ -12981,8 +12985,18 @@ function sheetSolarOff(f) {
   return !!(f && f.settings && f.settings.trueSolar === false);
 }
 
-/* 填的是省名时举几个这个省的城市 */
+/* 说明里举例最多几个（填的是省名时举这个省的城市；字没打完时举候选） */
 const SHEET_PROVINCE_SAMPLES = 4;
+/* 出生城市的下拉候选最多几个 */
+const SHEET_CITY_SUGGEST_MAX = 12;
+
+/* 下拉候选跟着输入走（citySuggest：地级、县级都有）；空着时给几个常用城市。
+ * 一次列出全部名字的话有三千多个，原生下拉既慢又没法看 */
+function sheetCityOptions(text) {
+  const typed = String(text == null ? '' : text).trim();
+  if (!typed) return obZhList('obQuickCities').map(function (nm) { return { value: nm, note: '' }; });
+  return citySuggest(typed, SHEET_CITY_SUGGEST_MAX);
+}
 
 function sheetCityHint(f) {
   const cityText = f.city != null ? String(f.city) : (f.place || (f.longitude === '' || f.longitude == null ? '' : String(f.longitude)));
@@ -13005,8 +13019,27 @@ function sheetCityHint(f) {
       hint: t('sheetCityHintProvince', { province: parsed.province, cities: parsed.cities.slice(0, SHEET_PROVINCE_SAMPLES).join(t('sheetStarSep')) })
     };
   }
-  /* 重名的县级单位（鼓楼区）先和查不到一样提示 */
-  if (parsed.kind === 'unknown' || parsed.kind === 'ambiguous') return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
+  /* 重名的县级单位（鼓楼区）：不猜是哪一个，列出来请写全，先按钟表时间 */
+  if (parsed.kind === 'ambiguous') {
+    return {
+      text: cityText, warn: true,
+      hint: t('sheetCityHintAmbiguous', {
+        text: cityText.trim(), n: parsed.options.length,
+        options: parsed.options.map(function (o) { return o.label; }).join(t('sheetStarSep'))
+      })
+    };
+  }
+  if (parsed.kind === 'unknown') {
+    /* 字还没打完（「耒」）而下拉里有候选：先说候选，不急着报「没找到」 */
+    const near = citySuggest(cityText, SHEET_PROVINCE_SAMPLES);
+    if (near.length) {
+      return {
+        text: cityText, warn: false,
+        hint: t('sheetCityHintTyping', { text: cityText.trim(), options: near.map(function (o) { return o.label; }).join(t('sheetStarSep')) })
+      };
+    }
+    return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
+  }
   return { text: cityText, warn: false, hint: t('sheetCityHintEmpty') };
 }
 
@@ -13095,8 +13128,10 @@ function BirthFormFields(props) {
       key: 'in', className: 'zp-input', type: 'text', value: city.text, maxLength: 30, list: SHEET_CITY_LIST,
       placeholder: t('sheetCityPh'), 'aria-label': t('sheetCity'), onChange: function (ev) { onCity(ev.target.value); }
     }),
-    /* 候选只列不带省也能认的名字（青海的海南州要写成「青海海南」，单写「海南」是省） */
-    h('datalist', { key: 'list', id: SHEET_CITY_LIST }, CITY_NAMES_BARE.map(function (nm) { return h('option', { key: nm, value: nm }); }))
+    /* 候选的 value 都是不带省也能认的写法（青海的海南州是「青海海南」），label 写它在哪 */
+    h('datalist', { key: 'list', id: SHEET_CITY_LIST }, sheetCityOptions(city.text).map(function (o) {
+      return h('option', { key: o.value, value: o.value, label: o.note || undefined });
+    }))
   ], city.hint, city.warn),
   /* 和年界、月界那几项一样是这张盘的口径，但放在主区域：它直接决定时辰 */
   sheetField('solar', t('sheetSolar'), h(Seg, {
