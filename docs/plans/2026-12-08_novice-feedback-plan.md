@@ -101,8 +101,8 @@
 - [x] 中宫和报告：断言（`ui-v6-chart.mjs`、`ui-v6-report.mjs`）中宫三种写法、报告的公历那一行；`70-chart.js`、`30-report.js`、文案
 
 ### 任务 14：Host 工具参数（§3.9）
-- [ ] 断言（`verify-tools.mjs` 或 `verify.mjs`）：传 `dst: true` 的输出里有夏令时一行；不传时逐字不变
-- [ ] `index.js`
+- [x] 断言（`verify.mjs`）：传 `dst: true` 的输出里有夏令时一行；不传时逐字不变
+- [x] `index.js`
 
 ### 任务 15：收尾
 - [ ] `CHANGELOG.md`（未发布一节）、`ARCHITECTURE.md`

@@ -272,6 +272,38 @@ ok('ziwei_paipan render 返回文本块', (() => {
   return Array.isArray(blocks) && blocks.length === 1 && blocks[0].type === 'text' && blocks[0].text === p1.text;
 })());
 
+/* 2026-12-08（spec 2026-12-08_novice-feedback §3.9）：可选参数 dst，按 1986–1991 年的夏令时校正。
+   用例是黄金用例的合成变体 1988-07-10 10:30 男 经度 105.97：不校正是巳时、命宫丑、金四局，校正是辰时、命宫寅、水二局。 */
+{
+  const dstProp = paipanTool.parameters.properties.dst;
+  ok('ziwei_paipan 有可选的布尔参数 dst，说明里写了哪几年、什么时候传',
+    !!dstProp && dstProp.type === 'boolean' && /1986/.test(dstProp.description) && /1991/.test(dstProp.description) && /true/.test(dstProp.description) &&
+    paipanTool.parameters.required.indexOf('dst') < 0, JSON.stringify(dstProp));
+  const SUMMER = { date: '1988-07-10', time: '10:30', gender: 'male', longitude: 105.97 };
+  const KEYS = 'text,solarDate,timeName,lunar,fiveElementsClass,soulBranch,bodyBranch,soulMaster,bodyMaster,corrected,boundaryWarning';
+  const off = await paipanTool.execute(SUMMER, {});
+  ok('不传 dst：按钟表时间排（巳时、命宫丑、金四局），文本里没有「夏令时」，返回的字段和以前一样',
+    off.timeName === '巳时' && off.soulBranch === '丑' && off.fiveElementsClass === '金四局' && !/夏令时/.test(off.text) && Object.keys(off).join(',') === KEYS,
+    [off.timeName, off.soulBranch, off.fiveElementsClass, Object.keys(off).join(',')].join(' / '));
+  const on = await paipanTool.execute(Object.assign({}, SUMMER, { dst: true }), {});
+  ok('传 dst: true：先减 1 小时再排（辰时、命宫寅、水二局、真太阳时 08:29）',
+    on.timeName === '辰时' && on.soulBranch === '寅' && on.fiveElementsClass === '水二局' && /真太阳时：08:29/.test(on.text) && on.dst === true,
+    [on.timeName, on.soulBranch, on.fiveElementsClass, on.dst].join(' / '));
+  ok('传 dst: true：摘要和命盘文本里各有一行夏令时',
+    on.text.includes('夏令时：钟表 10:30 → 标准时间 09:30（1986–1991 年夏令时，已减 1 小时）') &&
+    on.text.includes('夏令时: 钟表 10:30 → 标准时间 09:30 (1986–1991 年夏令时, 已减 1 小时)'), (on.text.match(/.*夏令时.*/g) || []).join(' | '));
+  const loose = await Promise.all(['true', 1, false, null].map((v) => paipanTool.execute(Object.assign({}, SUMMER, { dst: v }), {})));
+  ok('dst 只认布尔 true：false、字符串、数字的输出和不传时逐字相同', loose.every((r) => r.text === off.text && Object.keys(r).join(',') === KEYS));
+  const goldenOn = await paipanTool.execute({ date: '1992-05-03', time: '09:30', gender: 'male', longitude: 105.97, dst: true }, {});
+  ok('不在夏令时期间的生辰传了 dst: true：输出和不传时逐字相同', goldenOn.text === p1.text && Object.keys(goldenOn).join(',') === KEYS && Object.keys(p1).join(',') === KEYS);
+  const title = (args) => paipanTool.presentCall(args).title;
+  ok('工具卡片的标题：传了 dst: true 才多「夏令时」三个字',
+    title(Object.assign({}, SUMMER, { dst: true })) === '紫微斗数排盘 1988-07-10 10:30 男 105.97°E 夏令时' && title(SUMMER) === '紫微斗数排盘 1988-07-10 10:30 男 105.97°E',
+    title(Object.assign({}, SUMMER, { dst: true })) + ' | ' + title(SUMMER));
+  /* 后面的断言读「最近一次排的盘」：把它放回黄金用例 */
+  await paipanTool.execute({ date: '1992-05-03', time: '09:30', gender: 'male', longitude: 105.97 }, {});
+}
+
 const pBad = await Promise.resolve()
   .then(() => paipanTool.execute({ date: '1992-05-03', time: '25:00', gender: 'male' }, {}))
   .then(() => null, (e) => e);

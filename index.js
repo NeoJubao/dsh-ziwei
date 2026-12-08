@@ -87,6 +87,11 @@ function chartSummaryText(chart, extra) {
   const lines = [];
   lines.push(`阳历：${chart.solarDate}　农历：${chart.lunar.year}年${chart.lunarText}　时辰：${chart.timeName}`);
   lines.push(`四柱：${[chart.pillars.yearly, chart.pillars.monthly, chart.pillars.daily, chart.pillars.hourly].join(' ')}`);
+  /* 按夏令时校正的盘（调用时传了 dst: true，且钟点落在 1986–1991 年的夏令时区间里）：排盘用的是标准时间 */
+  const dst = (chart.meta && chart.meta.dst) || null;
+  if (dst) {
+    lines.push(`夏令时：钟表 ${dst.clock} → 标准时间 ${dst.dayShift < 0 ? '前一天 ' : ''}${dst.standard}（1986–1991 年夏令时，已减 1 小时）`);
+  }
   if (corr) {
     lines.push(`真太阳时：${corr.solarTime}（经度 ${corr.longitude}°E，经度修正 ${corr.longitudeMinutes} 分，均时差 ${corr.eotMinutes >= 0 ? '+' : ''}${corr.eotMinutes} 分）`);
     if (corr.boundaryWarning) lines.push('⚠️ 时辰边界告警：校正后距时辰边界不足 3 分钟，出报告前必须向用户声明。');
@@ -253,6 +258,10 @@ export function apply(ctx) {
           gender: { type: 'string', enum: ['male', 'female'], description: 'male=男，female=女' },
           longitude: { type: 'number', description: '出生地经度（东经正数，如北京 116.4、乌鲁木齐 87.6）。省略则不做真太阳时校正。' },
           isLeapMonth: { type: 'boolean', description: '农历输入时为闰月则填 true' },
+          dst: {
+            type: 'boolean',
+            description: '按夏令时校正。中国在 1986–1991 年实行过夏令时：1986 年 5 月 4 日起、其余各年 4 月中旬起，到 9 月中旬止，钟表比北京时间快 1 小时。出生时间落在这段期间、并且是照当时的钟表记的，传 true：工具先减 1 小时（零点段退到前一天）再排，结果里会写明。不确定是不是照钟表记的，先问命主。别的生辰不用传，传了也不起作用。'
+          },
           dayDivide: {
             type: 'string',
             enum: ['current', 'forward'],
@@ -277,9 +286,10 @@ export function apply(ctx) {
         }
         /* 晚子时口径显式化: 默认 current（与来源产品一致），可由模型按流派要求覆盖 */
         const dayDivide = args.dayDivide === 'forward' ? 'forward' : 'current';
-        const res = must(core.paipan(Object.assign({}, args, {
-          settings: Object.assign({}, args.settings, { dayDivide })
-        })), '排盘');
+        /* 夏令时只认布尔 true（引擎也是）：不传、false、别的值都按钟表时间排，输出和以前一样 */
+        const settings = Object.assign({}, args.settings, { dayDivide });
+        if (args.dst === true) settings.dst = true; else delete settings.dst;
+        const res = must(core.paipan(Object.assign({}, args, { settings })), '排盘');
         const chart = res.chart;
         /* agent 侧同样要拿到“当前定位”：问「这 10 年大运」时不能只给本命盘。 */
         const currentYear = new Date().getFullYear();
@@ -287,7 +297,7 @@ export function apply(ctx) {
         const chartText = core.chartText(chart);
         const fullText = core.fullChartText(chart, { currentAge, currentYear });
         lastContext = { source: 'session-tool', chartText, fullText, at: Date.now(), name: args.name || '', cwd: '' };
-        return Promise.resolve({
+        const out = {
           text: chartSummaryText(chart, '当前定位（虚岁 ' + currentAge + ' / ' + currentYear + ' 年）见下方【当前定位】区块。') + '\n\n' + fullText,
           solarDate: chart.solarDate,
           timeName: chart.timeName,
@@ -299,11 +309,14 @@ export function apply(ctx) {
           bodyMaster: chart.bodyMaster,
           corrected: !!(chart.meta && chart.meta.solarCorrection),
           boundaryWarning: !!(chart.meta && chart.meta.solarCorrection && chart.meta.solarCorrection.boundaryWarning)
-        });
+        };
+        /* 只在真的按夏令时校正了的时候多这一项：别的调用返回的字段和以前一样 */
+        if (chart.meta && chart.meta.dst) out.dst = true;
+        return Promise.resolve(out);
       },
       presentCall: (args) => ({
         card: 'generic',
-        title: `紫微斗数排盘 ${args.date} ${args.time} ${args.gender === 'female' ? '女' : '男'}${args.longitude ? ` ${args.longitude}°E` : ''}`,
+        title: `紫微斗数排盘 ${args.date} ${args.time} ${args.gender === 'female' ? '女' : '男'}${args.longitude ? ` ${args.longitude}°E` : ''}${args.dst === true ? ' 夏令时' : ''}`,
         kind: 'execute',
         rawInput: args
       })
