@@ -182,8 +182,9 @@ export default async function storageChecks(t) {
     check('出生城市：「吉林省」是省；「吉林」「吉林市」「吉林省吉林市」是吉林市 126.6',
       () => same([got('吉林省'), got('吉林'), got('吉林市'), got('吉林省吉林市')],
         [['province', null, '吉林', null], ['city', '吉林', '吉林', 126.6], ['city', '吉林', '吉林', 126.6], ['city', '吉林', '吉林', 126.6]]));
-    check('出生城市：「北京朝阳」是北京，不是辽宁的朝阳；「辽宁朝阳」是朝阳 120.5',
-      () => same([got('北京朝阳'), got('辽宁朝阳')], [['city', '北京', '北京', 116.4], ['city', '朝阳', '辽宁', 120.5]]));
+    /* 2026-12-08 起「北京朝阳」是北京朝阳区（spec 2026-12-08_novice-feedback §4.1）；本意没变：不认成辽宁的朝阳市 */
+    check('出生城市：「北京朝阳」是北京的朝阳区，不是辽宁的朝阳；「辽宁朝阳」是朝阳 120.5',
+      () => same([got('北京朝阳'), got('辽宁朝阳')], [['city', '北京朝阳区', '北京', 116.4], ['city', '朝阳', '辽宁', 120.5]]));
     check('出生城市：直辖市、港澳只写名字就是它（重庆 106.5、香港 114.2）',
       () => same([got('重庆'), got('重庆市'), got('香港')], [['city', '重庆', '重庆', 106.5], ['city', '重庆', '重庆', 106.5], ['city', '香港', '香港', 114.2]]));
     check('出生城市：省写错了不借用别省的城市（「四川长春」→ 省）', () => same(got('四川长春'), ['province', null, '四川', null]));
@@ -211,6 +212,126 @@ export default async function storageChecks(t) {
       }
       return [PROVS.length === 34 && all.length === 356 && new Set(all).size === 356 && bad.length === 0,
         `共 ${all.length} 城，去重后 ${new Set(all).size}；有问题：${bad.slice(0, 12).join(',')}`];
+    });
+
+    /* 2026-12-08：县级（spec 2026-12-08_novice-feedback §3.4）。经度是 19-counties 表里的字面量，名字是 spec 里定的显示名。 */
+    const gotC = (x) => { const r = P(x) || {}; return [r.kind, r.city, r.province, r.prefecture, r.level, r.lon]; };
+    const LEIYANG = ['city', '耒阳', '湖南', '衡阳', 'county', 112.8];
+    check('县级：全称和简称都认（耒阳市、耒阳 → 耒阳 112.8，湖南衡阳）', () => same([gotC('耒阳市'), gotC('耒阳')], [LEIYANG, LEIYANG]));
+    check('县级：带省、带市的写法都认（湖南耒阳、衡阳耒阳、湖南省衡阳市耒阳市、衡阳市耒阳市）',
+      () => same([gotC('湖南耒阳'), gotC('衡阳耒阳'), gotC('湖南省衡阳市耒阳市'), gotC('衡阳市耒阳市')], [LEIYANG, LEIYANG, LEIYANG, LEIYANG]));
+    check('县级：义乌 120.1（浙江金华）、昆山市 121.0（江苏苏州）',
+      () => same([gotC('义乌'), gotC('昆山市')], [['city', '义乌', '浙江', '金华', 'county', 120.1], ['city', '昆山', '江苏', '苏州', 'county', 121]]));
+    check('县级：简称和地级单位同名时按地级（衡阳 112.6，不带 level）；「衡阳县」才是县 112.4',
+      () => same([gotC('衡阳'), gotC('衡阳市'), gotC('衡阳县')],
+        [['city', '衡阳', '湖南', undefined, undefined, 112.6], ['city', '衡阳', '湖南', undefined, undefined, 112.6], ['city', '衡阳县', '湖南', '衡阳', 'county', 112.4]]));
+    check('县级：剩一个字的简称不认（沛 → 查不到；沛县 116.9）',
+      () => same([P('沛').kind, gotC('沛县')], ['unknown', ['city', '沛县', '江苏', '徐州', 'county', 116.9]]));
+    check('县级：重名 → ambiguous，不给经度，候选是南京、徐州、福州、开封的鼓楼区', () => {
+      const r = P('鼓楼区') || {};
+      return same([r.kind, r.lon, r.city, (r.options || []).map((o) => [o.label, o.value, o.lon])],
+        ['ambiguous', null, null, [['南京鼓楼区', '南京鼓楼区', 118.8], ['徐州鼓楼区', '徐州鼓楼区', 117.2], ['福州鼓楼区', '福州鼓楼区', 119.3], ['开封鼓楼区', '开封鼓楼区', 114.3]]]);
+    });
+    check('县级：重名的候选交回去就是那一个（南京鼓楼区 118.8，江苏南京）',
+      () => same(gotC('南京鼓楼区'), ['city', '南京鼓楼区', '江苏', '南京', 'county', 118.8]));
+    check('县级：只带省、省里还有两个同名的 → 仍然 ambiguous（江苏鼓楼区 → 南京、徐州）；省里只有一个就确定（福建鼓楼区）', () => {
+      const r = P('江苏鼓楼区') || {};
+      return same([r.kind, (r.options || []).map((o) => o.label), gotC('福建鼓楼区')],
+        ['ambiguous', ['南京鼓楼区', '徐州鼓楼区'], ['city', '福州鼓楼区', '福建', '福州', 'county', 119.3]]);
+    });
+    check('县级：朝阳 —— 只写「朝阳」是辽宁朝阳市；长春朝阳、吉林朝阳是长春朝阳区 125.3；「朝阳区」重名；「朝阳县」是辽宁朝阳的县 120.4', () => {
+      const cc = ['city', '长春朝阳区', '吉林', '长春', 'county', 125.3];
+      const r = P('朝阳区') || {};
+      return same([gotC('朝阳'), gotC('长春朝阳'), gotC('吉林朝阳'), r.kind, (r.options || []).map((o) => o.label), gotC('朝阳县'), gotC('北京朝阳区')],
+        [['city', '朝阳', '辽宁', undefined, undefined, 120.5], cc, cc, 'ambiguous', ['北京朝阳区', '长春朝阳区'],
+          ['city', '朝阳县', '辽宁', '朝阳', 'county', 120.4], ['city', '北京朝阳区', '北京', '北京', 'county', 116.4]]);
+    });
+    check('县级：显示名 —— 县级市去掉「市」，县用全称，区带上地级单位（衡阳珠晖区、成都武侯区）',
+      () => same([P('耒阳市').city, P('衡阳县').city, P('珠晖区').city, P('成都市武侯区').city], ['耒阳', '衡阳县', '衡阳珠晖区', '成都武侯区']));
+    check('县级：直辖市的区县（重庆万州 108.5、上海浦东 / 浦东新区 121.5）', () => {
+      const pd = ['city', '上海浦东新区', '上海', '上海', 'county', 121.5];
+      return same([gotC('重庆万州'), gotC('万州区'), gotC('上海浦东'), gotC('浦东新区')],
+        [['city', '重庆万州区', '重庆', '重庆', 'county', 108.5], ['city', '重庆万州区', '重庆', '重庆', 'county', 108.5], pd, pd]);
+    });
+    check('县级：省直辖的县级单位没有地级（陵水 110.0、海南陵水、阿拉尔 81.3）', () => {
+      const ls = ['city', '陵水黎族自治县', '海南', null, 'county', 110];
+      return same([gotC('陵水'), gotC('海南陵水'), gotC('阿拉尔')], [ls, ls, ['city', '阿拉尔', '新疆', null, 'county', 81.3]]);
+    });
+    check('县级：自治县、自治旗的简称（长阳 111.2、莫力达瓦 124.5、鄂伦春 123.7、塔什库尔干 75.2）',
+      () => same([P('长阳').lon, P('莫力达瓦').lon, P('鄂伦春').lon, P('塔什库尔干').lon, P('长阳').city, P('鄂伦春').city],
+        [111.2, 124.5, 123.7, 75.2, '长阳土家族自治县', '鄂伦春自治旗']));
+    check('县级：和省重名的简称不抢省（河南、海南、河北仍是省）；写全称才是县（河北区 → 天津河北区 117.2，河南蒙古族自治县 101.6，海南区 → 乌海海南区 106.9）',
+      () => same([got('河南'), got('海南'), got('河北'), gotC('河北区'), gotC('河南蒙古族自治县'), gotC('海南区')],
+        [['province', null, '河南', null], ['province', null, '海南', null], ['province', null, '河北', null],
+          ['city', '天津河北区', '天津', '天津', 'county', 117.2], ['city', '河南蒙古族自治县', '青海', '黄南', 'county', 101.6],
+          ['city', '乌海海南区', '内蒙古', '乌海', 'county', 106.9]]));
+    check('县级：地级名字里的一截不算县（连云港 119.2 不是连云区，防城港、乌鲁木齐、喀什照旧）',
+      () => same([got('连云港'), P('防城港').city, P('乌鲁木齐').city, got('喀什')], [['city', '连云港', '江苏', 119.2], '防城港', '乌鲁木齐', ['city', '喀什', '新疆', 76]]));
+    check('县级：「X市」正好是州、地区下面的县级市时按县级市（大理市 100.3、喀什市 76.0），显示名带「市」以免和州重名',
+      () => same([gotC('大理市'), gotC('喀什市'), got('大理')],
+        [['city', '大理市', '云南', '大理', 'county', 100.3], ['city', '喀什市', '新疆', '喀什', 'county', 76], ['city', '大理', '云南', 100.2]]));
+    check('县级：市和后面的县对得上 → 县（西安长安 108.9、成都市武侯区 104.0）；对不上 → 按市（东莞长安 → 东莞）；只写「长安」→ 重名', () => {
+      const r = P('长安') || {};
+      return same([gotC('西安长安'), gotC('成都市武侯区'), got('东莞长安'), r.kind, (r.options || []).map((o) => o.label)],
+        [['city', '西安长安区', '陕西', '西安', 'county', 108.9], ['city', '成都武侯区', '四川', '成都', 'county', 104], ['city', '东莞', '广东', 113.8],
+          'ambiguous', ['石家庄长安区', '西安长安区']]);
+    });
+    check('县级：简称重名时显示名退回全称（东兴市 108.1；「东兴」是 ambiguous：东兴市、内江东兴区）', () => {
+      const r = P('东兴') || {};
+      return same([gotC('东兴市'), r.kind, (r.options || []).map((o) => o.label)],
+        [['city', '东兴市', '广西', '防城港', 'county', 108.1], 'ambiguous', ['东兴市', '内江东兴区']]);
+    });
+    check('县级：省写错了不借用别省的县（湖南昆山 → 省）；句子里的县也认（老家在耒阳）',
+      () => same([got('湖南昆山'), gotC('老家在耒阳')], [['province', null, '湖南', null], LEIYANG]));
+    check('县级：2831 个县级单位，带着省和市写、只写显示名，都得到它自己', () => {
+      const CT = ui.COUNTY_TABLE || {};
+      let n = 0;
+      const bad = [];
+      for (const p of Object.keys(CT)) for (const f of Object.keys(CT[p])) for (const c of Object.keys(CT[p][f])) {
+        n++;
+        const want = json(['city', p, f || null, 'county', CT[p][f][c]]);
+        const a = P(p + (f && f !== p ? f : '') + c) || {};
+        const b = a.kind === 'city' ? (P(a.city) || {}) : {};
+        const key = (r) => json([r.kind, r.province, r.prefecture, r.level, r.lon]);
+        if (key(a) !== want) bad.push(p + f + c + ' → ' + key(a));
+        else if (key(b) !== want || b.city !== a.city) bad.push(p + f + c + ' 的显示名「' + a.city + '」→ ' + key(b));
+      }
+      return [n === 2831 && bad.length === 0, `${n} 个；${bad.length} 个不对：${bad.slice(0, 8).join('；')}`];
+    });
+
+    /* 候选（citySuggest）：边打边给 */
+    const S = (x, n) => (ui.citySuggest(x, n) || []).map((o) => o.label);
+    check('候选：空输入、纯数字不给候选', () => same([ui.citySuggest('', 8), ui.citySuggest('  ', 8), ui.citySuggest('105.97', 8)], [[], [], []]));
+    check('候选：完全相同的在前（地级先于县级），再是这个市下面的县、县级市，然后才是区',
+      () => same(S('衡阳', 8), ['衡阳', '衡阳县', '衡南县', '衡山县', '衡东县', '祁东县', '耒阳', '常宁']));
+    check('候选：以它开头的（耒 → 耒阳），带着说明（湖南衡阳）', () => {
+      const r = ui.citySuggest('耒', 8) || [];
+      return same(r.map((o) => [o.label, o.value, o.note]), [['耒阳', '耒阳', '湖南衡阳']]);
+    });
+    check('候选：重名的都列出来，名字带地级（鼓楼 → 四个鼓楼区）',
+      () => same(S('鼓楼', 8), ['南京鼓楼区', '徐州鼓楼区', '福州鼓楼区', '开封鼓楼区']));
+    check('候选：带省、带市缩小范围（湖南耒 → 耒阳；衡阳耒 → 耒阳；北京朝 → 北京朝阳区）',
+      () => same([S('湖南耒', 8), S('衡阳耒', 8), S('北京朝', 8)], [['耒阳'], ['耒阳'], ['北京朝阳区']]));
+    check('候选：只写省名 → 这个省的城市（湖南 → 长沙、株洲、湘潭、衡阳 …）；只有「市 / 县 / 区」这样的字不给',
+      () => same([S('湖南', 4), S('湖南省', 4), S('新疆', 2), S('市', 8), S('县', 8), S('区', 8)],
+        [['长沙', '株洲', '湘潭', '衡阳'], ['长沙', '株洲', '湘潭', '衡阳'], ['乌鲁木齐', '克拉玛依'], [], [], []]));
+    check('候选：整段正好是一个县级全称时它排最前（河北区 → 天津河北区，不是河北省的区）',
+      () => same([S('河北区', 8), S('海南区', 8), S('衡阳县', 3)[0]], [['天津河北区'], ['乌海海南区'], '衡阳县']));
+    check('县级：区和所在的市同名时显示名不重复写（克拉玛依区）',
+      () => same(gotC('克拉玛依区'), ['city', '克拉玛依区', '新疆', '克拉玛依', 'county', 84.9]));
+    check('候选：最多给 limit 个；包含的排在开头的后面（阳 → 先是以「阳」开头的）', () => {
+      const r = S('阳', 5);
+      return [r.length === 5 && r[0] === '阳泉' && r[1] === '阳江', json(r)];
+    });
+    check('候选：每个候选的 value 交回 parseBirthplace 都是一个确定的地方，名字就是 label', () => {
+      const bad = [];
+      for (const q of ['衡阳', '耒', '鼓楼', '朝阳', '海南', '大理', '东兴', '城区', '吉林', '河', '长安', '市中', '阿拉', '陵水']) {
+        for (const o of (ui.citySuggest(q, 12) || [])) {
+          const r = P(o.value) || {};
+          if (r.kind !== 'city' || r.city !== o.label || r.lon !== o.lon) bad.push(q + ' → ' + json(o) + ' 得到 ' + json([r.kind, r.city, r.lon]));
+        }
+      }
+      return [bad.length === 0, bad.slice(0, 6).join('；')];
     });
   }
 

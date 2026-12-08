@@ -75,8 +75,8 @@
 - [x] 生成 `src/ui/19-counties.js`
 
 ### 任务 8：出生地解析（§3.4）
-- [ ] 断言（`ui-v6-storage.mjs`）：§3.4 的用例，原有用例不变，`citySuggest`
-- [ ] `20-util.js`
+- [x] 断言（`ui-v6-storage.mjs`）：§3.4 的用例，原有用例不变，`citySuggest`
+- [x] `20-util.js`（生辰表单暂时把重名当作查不到，任务 10 换成候选）
 
 ### 任务 9：引导问答的城市步（§3.5）
 - [ ] 断言（`ui-v6-onboarding.mjs`）：查不到放行、时辰时全收、重名 chip、省名的出口、候选 chip、`"null"` 的修正

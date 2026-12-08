@@ -625,6 +625,13 @@ export default async function onboardingChecks(t) {
     type3(city(), '火星');
     eq('查不到：先按钟表时间、可以换写法或填经度（zp-err）', [text(hintOf()), classesOf(hintOf()).includes('zp-err')],
       ['没找到「火星」，先按钟表时间排盘。可以换个写法，或直接填经度（如 116.4）', true]);
+    /* 2026-12-08：县级（spec 2026-12-08_novice-feedback §3.6） */
+    type3(city(), '耒阳');
+    eq('县级市：按它的经度校正', text(hintOf()), '按耒阳（东经 112.8°）校正真太阳时');
+    type3(city(), '鼓楼区');
+    eq('重名的县级单位：不猜是哪一个，先按钟表时间（zp-err），输入的字留作出生地',
+      [classesOf(hintOf()).includes('zp-err'), JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').place, JSON.parse(storage3.getItem('ziwei-pro.form') || '{}').longitude],
+      [true, '鼓楼区', '']);
     type3(city(), '105.97');
     eq('经度数字', text(hintOf()), '按东经 105.97° 校正真太阳时');
   });

@@ -4234,7 +4234,7 @@ ZWUI.DEFAULT_FORM = DEFAULT_FORM;
  * 城市中心近似经度（东经，0.1°；0.1° ≈ 0.4 分钟真太阳时），按省分组：4 个直辖市、333 个地级市 / 州 / 盟 / 地区、
  * 没有上级地级单位的省直辖市、港澳和台湾六市。自治州、盟、地区用通行的简称（凉山、延边、锡林郭勒、阿里），经度取驻地。
  * v5 的 94 城是当时自编的值，原样保留；其余取自 GeoNames（CC BY 4.0，见 THIRD_PARTY_NOTICES.md 第 6 节）。
- * 用户也可以直接填经度；查不到的按钟表时间排盘并提示。县级不收：填所属的市。 */
+ * 用户也可以直接填经度；查不到的按钟表时间排盘并提示。县级在 19-counties 的 COUNTY_TABLE（2026-12-08 起）。 */
 const CITY_TABLE = {
   '北京': { '北京': 116.4 },
   '天津': { '天津': 117.2 },
@@ -4380,12 +4380,173 @@ function cityNameIn(text, names) {
   return best;
 }
 
+/* ---------------- 县级（COUNTY_TABLE，19-counties） ----------------
+ * 简称：去掉「某某族自治县 / 自治旗」，或结尾的 林区 / 特区 / 新区 / 矿区 / 市 / 县 / 区 / 旗；
+ * 剩不到两个字的没有简称（沛县只认全称），和省同名的也不算简称（河南蒙古族自治县不抢「河南」）。 */
+/* 民族名后面要跟「族」才算（陵水黎族自治县的「水」、彭水的「水」是地名）；蒙古、哈萨克、锡伯、塔吉克、鄂伦春可以不带 */
+const COUNTY_ETH = '蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|鄂温克|德昂|保安|裕固|独龙|鄂伦春|门巴|珞巴|各';
+const COUNTY_ETH_RE = new RegExp('((' + COUNTY_ETH + ')族|蒙古|哈萨克|锡伯|塔吉克|鄂伦春)+自治(县|旗)$');
+function countyStemOf(name) {
+  let st = name.replace(COUNTY_ETH_RE, '');
+  if (st === name) st = name.replace(/(林区|特区|新区|矿区|市|县|区|旗)$/, '');
+  else if (st.length < 2) st = name.replace(/族?自治(县|旗)$/, '');
+  return st.length >= 2 && st !== name && !CITY_TABLE[st] ? st : null;
+}
+
+/* 县级索引，第一次用到时才建：recs 是全部县级单位（表里的顺序），keys 是能在文字里找的名字（全称和简称） */
+let COUNTY_INDEX = null;
+function countyIndex() {
+  if (COUNTY_INDEX) return COUNTY_INDEX;
+  const recs = [];
+  const byKey = {};
+  const keys = [];
+  const add = function (key, rec, full) {
+    if (!byKey[key]) { byKey[key] = { key: key, full: [], stem: [] }; keys.push(byKey[key]); }
+    byKey[key][full ? 'full' : 'stem'].push(rec);
+  };
+  Object.keys(COUNTY_TABLE).forEach(function (prov) {
+    Object.keys(COUNTY_TABLE[prov]).forEach(function (pref) {
+      Object.keys(COUNTY_TABLE[prov][pref]).forEach(function (name) {
+        const rec = { name: name, stem: countyStemOf(name), prov: prov, pref: pref, lon: COUNTY_TABLE[prov][pref][name], label: null };
+        recs.push(rec);
+        add(name, rec, true);
+        if (rec.stem) add(rec.stem, rec, false);
+      });
+    });
+  });
+  COUNTY_INDEX = { recs: recs, byKey: byKey, keys: keys };
+  return COUNTY_INDEX;
+}
+
+/* name 在 text 里有没有一处出现，和 [at, at + len) 不重叠 */
+function mentionedApart(text, name, at, len) {
+  let from = 0;
+  for (;;) {
+    const i = text.indexOf(name, from);
+    if (i < 0) return false;
+    if (i + name.length <= at || i >= at + len) return true;
+    from = i + 1;
+  }
+}
+
+/* 在一段文字里找地方。prov 给了就只在这个省里找。返回
+ *   { pref: 地级名 } / { recs: [县级记录…] }（一条是确定的，多条是重名）/ null。
+ * 规则（spec 2026-12-08_novice-feedback §3.4）：
+ *   1. 县级名字出现了，它所属的地级单位也在别处写着（衡阳耒阳、长春朝阳区）：就是这个县。
+ *      简称和自己的地级单位同名的（朝阳县在朝阳市）只在写全称时才算。
+ *   2. 否则，县级名字整个落在一个地级名字里的不算（连云港里的「连云」、衡阳里的「衡阳」）。
+ *   3. 剩下的县级名字取最长的（一样长时全称优先，再取靠后的）。文字里没有地级名字，或者它把地级名字包在里面
+ *      （衡阳县、大理市），就是这个县；和前面写的市对不上的（东莞长安），按市。 */
+function placeIn(text, prov) {
+  if (!text) return null;
+  const idx = countyIndex();
+  const prefNames = prov ? Object.keys(CITY_TABLE[prov]) : CITY_NAMES_BARE;
+  const pName = cityNameIn(text, prefNames);
+  const pAt = pName ? text.lastIndexOf(pName) : -1;
+  const inScope = function (r) { return !prov || r.prov === prov; };
+  const better = function (c, best) {
+    if (!best) return true;
+    if (c.len !== best.len) return c.len > best.len;
+    if (c.full !== best.full) return c.full;
+    return c.at > best.at;
+  };
+  let tied = null;   // 规则 1
+  let loose = null;  // 规则 3
+  for (let ki = 0; ki < idx.keys.length; ki++) {
+    const k = idx.keys[ki];
+    const at = text.lastIndexOf(k.key);
+    if (at < 0) continue;
+    const len = k.key.length;
+    for (let pass = 0; pass < 2; pass++) {
+      const full = pass === 0;
+      const recs = (full ? k.full : k.stem).filter(inScope);
+      if (!recs.length) continue;
+      const withPref = recs.filter(function (r) {
+        return r.pref && r.pref !== r.prov && prefNames.indexOf(r.pref) >= 0 && (full || r.stem !== r.pref) && mentionedApart(text, r.pref, at, len);
+      });
+      if (withPref.length) {
+        const c = { at: at, len: len, full: full, recs: withPref };
+        if (better(c, tied)) tied = c;
+      }
+      let covered = false;
+      for (let ni = 0; ni < prefNames.length && !covered; ni++) {
+        const nm = prefNames[ni];
+        if (nm.length < len) continue;
+        let from = 0;
+        for (;;) {
+          const i = text.indexOf(nm, from);
+          if (i < 0) break;
+          if (i <= at && i + nm.length >= at + len) { covered = true; break; }
+          from = i + 1;
+        }
+      }
+      if (!covered) {
+        const c = { at: at, len: len, full: full, recs: recs };
+        if (better(c, loose)) loose = c;
+      }
+    }
+  }
+  if (tied) return { recs: tied.recs };
+  if (loose && (!pName || (loose.at <= pAt && loose.at + loose.len >= pAt + pName.length))) return { recs: loose.recs };
+  return pName ? { pref: pName } : null;
+}
+
+/* 整段文字（已去掉「中国」和首尾空白）是哪里：省 / 地级 / 县级 / 查不到。parseBirthplace 和 countyLabelOf 共用。
+ * 返回 { pref, prov } / { recs } / { province } / null。 */
+function placeOf(raw) {
+  const idx = countyIndex();
+  /* 整段就是一个县级全称：先认它（河北区、海南区、河南蒙古族自治县不被前面的省名截走） */
+  if (idx.byKey[raw] && idx.byKey[raw].full.length) return { recs: idx.byKey[raw].full };
+  let prov = null;
+  for (let pi = 0; pi < CITY_PROVINCES.length; pi++) {
+    if (raw.indexOf(CITY_PROVINCES[pi]) === 0) { prov = CITY_PROVINCES[pi]; break; }
+  }
+  if (prov) {
+    const names = Object.keys(CITY_TABLE[prov]);
+    const tail = raw.slice(prov.length).trim();
+    const hit = placeIn(tail.replace(/^(省|市|(壮族|回族|维吾尔)?自治区|特别行政区)\s*/, ''), prov);
+    if (hit) return hit.pref ? { pref: hit.pref, prov: prov } : hit;
+    if (names.length === 1) return { pref: names[0], prov: prov };
+    if ((tail === '' || tail === '市') && names.indexOf(prov) >= 0) return { pref: prov, prov: prov };
+    return { province: prov };
+  }
+  const best = placeIn(raw, null);
+  if (best) return best.pref ? { pref: best.pref, prov: CITY_PROVINCE_OF[best.pref] } : best;
+  let mention = null, mentionAt = -1;
+  for (let mi = 0; mi < CITY_PROVINCES.length; mi++) {
+    const at = raw.indexOf(CITY_PROVINCES[mi]);
+    if (at >= 0 && (mention === null || at < mentionAt)) { mention = CITY_PROVINCES[mi]; mentionAt = at; }
+  }
+  return mention ? { province: mention } : null;
+}
+
+/* 县级单位的显示名：县级市去掉「市」（耒阳），县、旗用全称（衡阳县），区带上地级单位（衡阳珠晖区、北京朝阳区）。
+ * 显示名会被存下来、再交回 parseBirthplace，所以要保证它只指这一个地方：简称重名的退回全称（东兴市），
+ * 全称也不行的在前面加地级、再加省。 */
+function countyLabelOf(rec) {
+  if (rec.label) return rec.label;
+  const isDistrict = /区$/.test(rec.name);
+  const isCity = /市$/.test(rec.name);
+  const withPref = (rec.pref || '') + rec.name;
+  /* 区和所在的市同名（克拉玛依区）就不再写一遍市名 */
+  const tries = isDistrict ? (rec.pref && rec.name.indexOf(rec.pref) === 0 ? [rec.name, withPref] : [withPref])
+    : (isCity && rec.stem ? [rec.stem, rec.name, withPref] : [rec.name, withPref]);
+  tries.push(rec.prov + (rec.pref && rec.pref !== rec.prov ? rec.pref : '') + rec.name);
+  for (let ti = 0; ti < tries.length; ti++) {
+    const r = placeOf(tries[ti]);
+    if (r && r.recs && r.recs.length === 1 && r.recs[0] === rec) { rec.label = tries[ti]; return rec.label; }
+  }
+  rec.label = tries[tries.length - 1];
+  return rec.label;
+}
+
 /* 出生城市框的解析：
- *   empty（不填，按钟表时间）/ city（查到城市，带所在的省）/ number（直接填经度）/
- *   province（只认出了省：范围太大，不给经度，cities 是这个省的城市）/ unknown（查不到）。
- * 以省名开头的只在这个省里找（「北京朝阳」是北京，不是辽宁的朝阳；省写错了不借用别省的城市）；
- * 只写省名而省里有同名城市的按城市（「吉林」），写成「吉林省」按省；直辖市、港澳只有一个城市，就是它。
- * 不以省名开头的在全表里找；一个城市都没有、但提到了省的，按省。 */
+ *   empty（不填，按钟表时间）/ city（查到了：地级带所在的省；县级另带 prefecture 和 level: 'county'，city 是显示名）/
+ *   number（直接填经度）/ province（只认出了省：范围太大，不给经度，cities 是这个省的城市）/
+ *   ambiguous（重名的县级单位，options 是候选 [{ label, value, lon }]，value 交回来就是那一个）/ unknown（查不到）。
+ * 以省名开头的只在这个省里找（「北京朝阳」是北京的朝阳区，不是辽宁的朝阳市；省写错了不借用别省的地方）；
+ * 只写省名而省里有同名城市的按城市（「吉林」），写成「吉林省」按省；直辖市、港澳只写名字就是它。
+ * 不以省名开头的在全表里找；一个地方都没有、但提到了省的，按省。县级怎么认见 placeIn。 */
 function parseBirthplace(text) {
   const raw = String(text == null ? '' : text).trim().replace(/^(中华人民共和国|中国)\s*/, '');
   if (!raw) return { kind: 'empty', lon: null, city: null };
@@ -4394,31 +4555,97 @@ function parseBirthplace(text) {
     const v = +num;
     return v >= 60 && v <= 140 ? { kind: 'number', lon: v, city: null } : { kind: 'unknown', lon: null, city: null };
   }
-  const cityOf = function (nm) { return { kind: 'city', lon: CITY_LON[nm], city: nm, province: CITY_PROVINCE_OF[nm] }; };
-  const provinceOf = function (prov) { return { kind: 'province', lon: null, city: null, province: prov, cities: Object.keys(CITY_TABLE[prov]) }; };
+  const r = placeOf(raw);
+  if (!r) return { kind: 'unknown', lon: null, city: null };
+  if (r.pref) return { kind: 'city', lon: CITY_TABLE[r.prov][r.pref], city: r.pref, province: r.prov };
+  if (r.province) return { kind: 'province', lon: null, city: null, province: r.province, cities: Object.keys(CITY_TABLE[r.province]) };
+  if (r.recs.length === 1) {
+    const c = r.recs[0];
+    return { kind: 'city', lon: c.lon, city: countyLabelOf(c), province: c.prov, prefecture: c.pref || null, level: 'county' };
+  }
+  return {
+    kind: 'ambiguous', lon: null, city: null,
+    options: r.recs.map(function (c) { const label = countyLabelOf(c); return { label: label, value: label, lon: c.lon }; })
+  };
+}
+ZWUI.parseBirthplace = parseBirthplace;
+
+/* 边打边给的候选：[{ label, value, note, lon }]，最多 limit 个（默认 8）。空输入和数字不给。
+ * 排序：名字完全相同的（全称或简称）→ 以它开头的 → 包含它的；同一档里地级在前、县级在后，再按表里的顺序。
+ * 正好是一个地级单位时，把它下面的县级接在后面（县、县级市、旗在前，区在后）。
+ * 只写了省名的，给这个省的城市。前面带着省或市（湖南耒、衡阳耒、北京朝）时，先在这个范围里按后半截找。
+ * 整段正好是一个县级全称的排最前（河北区是天津的区）。只有「市 / 县 / 区」这样的字不给。
+ * label 是显示名，note 是它在哪（湖南衡阳），value 交回 parseBirthplace 得到的就是这个地方。 */
+const CITY_SUGGEST_MAX = 8;
+function citySuggest(text, limit) {
+  const raw = String(text == null ? '' : text).trim().replace(/^(中华人民共和国|中国)\s*/, '');
+  const max = limit > 0 ? Math.floor(limit) : CITY_SUGGEST_MAX;
+  if (!raw || /^[-\d.\s°度东经E]+$/i.test(raw) || /^[省市县区旗州盟镇乡村]+$/.test(raw)) return [];
+  const idx = countyIndex();
+  const out = [];
+  const seen = {};
+  const push = function (o) {
+    if (out.length >= max || seen[o.value]) return;
+    seen[o.value] = true;
+    out.push(o);
+  };
+  const ofPref = function (nm) {
+    const prov = CITY_PROVINCE_OF[nm];
+    const bare = CITY_NAMES_BARE.indexOf(nm) >= 0;
+    return { label: nm, value: bare ? nm : prov + nm, note: prov === nm ? '' : prov, lon: CITY_LON[nm] };
+  };
+  const ofCounty = function (r) {
+    const label = countyLabelOf(r);
+    const pref = r.pref && r.pref !== r.prov && label.indexOf(r.pref) !== 0 ? r.pref : '';
+    return { label: label, value: label, note: (label.indexOf(r.prov) === 0 ? '' : r.prov) + pref, lon: r.lon };
+  };
+  /* 0 完全相同 / 1 以它开头 / 2 包含 / -1 不沾边 */
+  const rankOf = function (q, name, alias) {
+    if (name === q || alias === q) return 0;
+    const at = name.indexOf(q);
+    return at === 0 ? 1 : (at > 0 ? 2 : -1);
+  };
+  const collect = function (q, prefNames, recs) {
+    const tiers = [[], [], []];
+    prefNames.forEach(function (nm) { const k = rankOf(q, nm, nm + '市'); if (k >= 0) tiers[k].push(ofPref(nm)); });
+    const exactPref = tiers[0].length === 1 ? tiers[0][0].label : null;
+    const late = [[], [], []];
+    recs.forEach(function (r) { const k = rankOf(q, r.name, r.stem); if (k >= 0) late[k].push(r); });
+    for (let k = 0; k < 3; k++) {
+      tiers[k].forEach(push);
+      late[k].forEach(function (r) { push(ofCounty(r)); });
+      if (k === 0 && exactPref) {
+        const under = idx.recs.filter(function (r) { return r.pref === exactPref && r.prov === CITY_PROVINCE_OF[exactPref]; });
+        under.filter(function (r) { return !/区$/.test(r.name); }).forEach(function (r) { push(ofCounty(r)); });
+        under.filter(function (r) { return /区$/.test(r.name); }).forEach(function (r) { push(ofCounty(r)); });
+      }
+    }
+  };
+  if (idx.byKey[raw]) idx.byKey[raw].full.forEach(function (r) { push(ofCounty(r)); });
+  /* 前面带着省：在省里找后半截；只写了省名的，给这个省的城市 */
   let prov = null;
   for (let pi = 0; pi < CITY_PROVINCES.length; pi++) {
     if (raw.indexOf(CITY_PROVINCES[pi]) === 0) { prov = CITY_PROVINCES[pi]; break; }
   }
-  if (prov) {
-    const names = Object.keys(CITY_TABLE[prov]);
-    const tail = raw.slice(prov.length).trim();
-    const hit = cityNameIn(tail.replace(/^(省|市|(壮族|回族|维吾尔)?自治区|特别行政区)\s*/, ''), names);
-    if (hit) return cityOf(hit);
-    if (names.length === 1) return cityOf(names[0]);
-    if ((tail === '' || tail === '市') && names.indexOf(prov) >= 0) return cityOf(prov);
-    return provinceOf(prov);
+  const provTail = prov ? raw.slice(prov.length).trim().replace(/^(省|市|(壮族|回族|维吾尔)?自治区|特别行政区)\s*/, '') : '';
+  if (prov && !provTail && !out.length) Object.keys(CITY_TABLE[prov]).forEach(function (nm) { push(ofPref(nm)); });
+  /* 前面带着市：只在这个市的县级里找后半截 */
+  const head = cityNameIn(raw, prov ? Object.keys(CITY_TABLE[prov]) : CITY_NAMES_BARE);
+  const headAt = head ? raw.indexOf(head) : -1;
+  const prefTail = head && (headAt === 0 || (prov && raw.slice(prov.length).replace(/^(省|市)/, '').indexOf(head) === 0))
+    ? raw.slice(raw.indexOf(head) + head.length).replace(/^市/, '').trim() : '';
+  if (head && prefTail) {
+    const hp = CITY_PROVINCE_OF[head];
+    collect(prefTail, [], idx.recs.filter(function (r) { return r.pref === head && r.prov === hp; }));
   }
-  const best = cityNameIn(raw, CITY_NAMES_BARE);
-  if (best) return cityOf(best);
-  let mention = null, mentionAt = -1;
-  for (let mi = 0; mi < CITY_PROVINCES.length; mi++) {
-    const at = raw.indexOf(CITY_PROVINCES[mi]);
-    if (at >= 0 && (mention === null || at < mentionAt)) { mention = CITY_PROVINCES[mi]; mentionAt = at; }
+  /* 后半截只剩「区」「县」这样的字（河北区）就不按省缩小了 */
+  if (prov && provTail && !/^[省市县区旗州盟镇乡村]+$/.test(provTail)) {
+    collect(provTail, Object.keys(CITY_TABLE[prov]), idx.recs.filter(function (r) { return r.prov === prov; }));
   }
-  return mention ? provinceOf(mention) : { kind: 'unknown', lon: null, city: null };
+  collect(raw, CITY_NAMES, idx.recs);
+  return out;
 }
-ZWUI.parseBirthplace = parseBirthplace;
+ZWUI.citySuggest = citySuggest;
 
 /* 命盘库不填名时的自动盘名：有称呼用称呼，否则「公历日期 时辰 性别」。 */
 function autoChartName(input, timeName, labels) {
@@ -12732,7 +12959,8 @@ function sheetCityHint(f) {
       hint: t('sheetCityHintProvince', { province: parsed.province, cities: parsed.cities.slice(0, SHEET_PROVINCE_SAMPLES).join(t('sheetStarSep')) })
     };
   }
-  if (parsed.kind === 'unknown') return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
+  /* 重名的县级单位（鼓楼区）先和查不到一样提示 */
+  if (parsed.kind === 'unknown' || parsed.kind === 'ambiguous') return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
   return { text: cityText, warn: false, hint: t('sheetCityHintEmpty') };
 }
 
@@ -12777,7 +13005,7 @@ function BirthFormFields(props) {
     set({
       city: v,
       longitude: r.lon == null ? '' : String(r.lon),
-      place: r.kind === 'city' ? r.city : (r.kind === 'unknown' || r.kind === 'province' ? String(v).trim() : '')
+      place: r.kind === 'city' ? r.city : (r.kind === 'unknown' || r.kind === 'province' || r.kind === 'ambiguous' ? String(v).trim() : '')
     });
   };
   const choice = function (key, labelKey, hintKey, value, items) {

@@ -108,7 +108,8 @@ function sheetCityHint(f) {
       hint: t('sheetCityHintProvince', { province: parsed.province, cities: parsed.cities.slice(0, SHEET_PROVINCE_SAMPLES).join(t('sheetStarSep')) })
     };
   }
-  if (parsed.kind === 'unknown') return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
+  /* 重名的县级单位（鼓楼区）先和查不到一样提示 */
+  if (parsed.kind === 'unknown' || parsed.kind === 'ambiguous') return { text: cityText, warn: true, hint: t('sheetCityHintUnknown', { text: cityText.trim() }) };
   return { text: cityText, warn: false, hint: t('sheetCityHintEmpty') };
 }
 
@@ -153,7 +154,7 @@ function BirthFormFields(props) {
     set({
       city: v,
       longitude: r.lon == null ? '' : String(r.lon),
-      place: r.kind === 'city' ? r.city : (r.kind === 'unknown' || r.kind === 'province' ? String(v).trim() : '')
+      place: r.kind === 'city' ? r.city : (r.kind === 'unknown' || r.kind === 'province' || r.kind === 'ambiguous' ? String(v).trim() : '')
     });
   };
   const choice = function (key, labelKey, hintKey, value, items) {
