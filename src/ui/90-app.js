@@ -2,7 +2,8 @@
  * 90-app：ProApp（面板根组件）、顶栏、Boundary（错误边界）、插件入口 __ziweiPlugin（factory 的返回值）（T5a）
  *
  * ProApp 渲染的外壳（结构见 css/10-base.css 开头）：
- *   div.zp-root[data-w][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
+ *   div.zp-root[data-w][data-main][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
+ *                                            data-main 是主区域的档位（asLayoutOf：紫微师并排时主区域比面板窄）；
  *                                            data-theme 是 dark / light（偏好 prefs.theme，auto 时跟宿主）
  *     div.zp-shell
  *       div.zp-main
@@ -20,6 +21,7 @@
  *       Toast
  * 视图组件由后面的任务写：ProApp 用 typeof 判断它存在才渲染，所以那些任务不用改这个文件。
  * 每个视图都收到 props { tier: 'narrow' | 'mid' | 'wide', theme: 'dark' | 'light' }（都不在 store 里），各包一层错误边界：
+ * 命盘页和报告页收到的 tier 是主区域的档位，其余视图（首页、紫微师、浮层）收到的是整块面板的档位。
  * 一个视图出错只把它自己换成错误提示，其余视图照常。
  *
  * ProApp 只订阅 view / stage / panelOpen / chartId / sheet / modal；顶栏的命盘部分（HeadChart）另外订阅
@@ -211,9 +213,11 @@ function ProApp(props) {
 
   const viewProps = { tier: tier, theme: theme };
   const inChart = app.view === 'chart';
+  const lay = asLayoutOf(panelW, null, inChart && app.panel);
+  const mainProps = { tier: lay.mainTier, theme: theme };
   return h('div', {
     className: 'zp-root', ref: rootRef, onKeyDown: onKeyDown,
-    'data-w': tier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
+    'data-w': tier, 'data-main': lay.mainTier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
   },
   h('div', { className: 'zp-shell' },
     h('div', { className: 'zp-main' },
@@ -222,8 +226,8 @@ function ProApp(props) {
         h(Boundary, { key: inChart ? 'head-chart' : 'head-home' }, inChart ? h(HeadChart) : h(HeadHome))),
       typeof HomeView === 'function' ? h(Boundary, { key: 'home' }, h(HomeView, viewProps)) : null,
       inChart ? h('section', { key: 'chart', className: 'zp-chart', ref: chartRef },
-        typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, viewProps)) : null,
-        typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, viewProps)) : null) : null),
+        typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, mainProps)) : null,
+        typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, mainProps)) : null) : null),
     inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, viewProps)) : null,
     app.sheet && typeof SheetHost === 'function' ? h(Boundary, { key: 'sheet' }, h(SheetHost, viewProps)) : null,
     app.modal === 'settings' && typeof SettingsModal === 'function'

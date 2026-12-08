@@ -126,6 +126,10 @@
 | `wide` | `panelW ≥ WIDE` | 两栏；紫微师打开时并排，成为第三栏 |
 
 - 代码里的判定只有一处（`src/ui/20-util.js` 的 `tierOf`），写成 `panelW >= 1180`、`panelW >= 720` 两个字面量；体检 C13 核对它们等于上表的公式。
+- 根节点上有两个档位属性（ADR-0006）：
+  - `data-w` = `tierOf(panelW)`，整块面板的档位。紫微师并排还是浮出、首页、浮层的排法看它。
+  - `data-main` = 主区域（`.zp-main`：顶栏、命盘页、报告页）的档位。紫微师并排时是 `tierOf(panelW − 紫微师宽)`，其余时候等于 `data-w`。上表里「单栏 / 两栏」「顶栏两行」这些主区域的排法看它。
+  - 算法只有一处：`src/ui/20-util.js` 的 `asLayoutOf`。样式里 `70-chart.css`、`86-reportview.css` 和顶栏的规则只写 `[data-main=…]`，`80-assistant.css`、`60-home.css`、`50-parts.css` 只写 `[data-w=…]`。
 - 盘面在可用区域内按宽高比伸缩：中、宽档 1.05–1.62，窄档 0.74–0.92；宫格里的字用容器查询单位随盘面缩放。
 
 ---

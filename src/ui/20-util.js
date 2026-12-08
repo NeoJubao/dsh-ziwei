@@ -13,6 +13,19 @@ function tierOf(panelW) {
 }
 ZWUI.tierOf = tierOf;
 
+/* 紫微师面板和主区域怎么分这块面板（ADR-0006）。纯函数。
+   docked    只有宽档且面板开着才并排（占一列）；其余时候它浮在上面，不占宽度
+   width     并排时紫微师的宽度（px）；不是宽档时是 0
+   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位 */
+const AS_W_MIN = 360;
+function asLayoutOf(panelW, prefs, open) {
+  const tier = tierOf(panelW);
+  const width = tier === 'wide' ? AS_W_MIN : 0;
+  const docked = tier === 'wide' && !!open;
+  return { docked: docked, width: width, mainTier: docked ? tierOf(panelW - width) : tier };
+}
+ZWUI.asLayoutOf = asLayoutOf;
+
 /* 外观偏好只有三个值：dark（默认）/ light / auto（跟随 DSH）。别的一律按 dark。 */
 function themePrefOf(v) {
   return v === 'light' || v === 'auto' ? v : 'dark';

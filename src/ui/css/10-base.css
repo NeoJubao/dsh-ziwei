@@ -2,7 +2,9 @@
  * 10-base：外壳、顶栏、通用控件（按钮、页签、chip、卡片）、减少动态效果
  *
  * 外壳的结构（90-app.js 的 ProApp 渲染）：
- *   .zp-root[data-w="narrow|mid|wide"][data-view="home|chart"][data-stage="board|report"][data-panel="open|closed"]
+ *   .zp-root[data-w="narrow|mid|wide"][data-main="narrow|mid|wide"][data-view="home|chart"][data-stage="board|report"][data-panel="open|closed"]
+ *     data-w 是整块面板的档位：紫微师并排还是浮出、首页和浮层怎么排。
+ *     data-main 是主区域（.zp-main：顶栏、命盘页、报告页）的档位：紫微师并排时主区域比面板窄，按它自己的宽度算（ADR-0006）。
  *     .zp-shell
  *       .zp-main
  *         header.zp-head                HEAD
@@ -62,16 +64,16 @@
   border-bottom: 1px solid var(--zp-line-2);
   background: var(--zp-bg);
 }
-.zp-root[data-w="narrow"] .zp-head { height: 52px; padding: 0 12px }
+.zp-root[data-main="narrow"] .zp-head { height: 52px; padding: 0 12px }
 /* 窄档的命盘页：顶栏两行，页签独占第二行 */
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head {
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head {
   height: auto;
   flex-wrap: wrap;
   row-gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head .zp-seg { order: 9; width: 100%; display: flex }
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head .zp-seg button { flex: 1; padding: 4px 0 }
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head .zp-seg { order: 9; width: 100%; display: flex }
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head .zp-seg button { flex: 1; padding: 4px 0 }
 .zp-grow { flex: 1 }
 
 .zp-crumb {
@@ -116,7 +118,7 @@
   line-height: 18px;
   white-space: nowrap;
 }
-.zp-root[data-w="narrow"] .zp-crumb .zp-badge { display: none }
+.zp-root[data-main="narrow"] .zp-crumb .zp-badge { display: none }
 /* 小星球：和首页那颗是同一颗，颜色取命宫主星（--zp-c 由 JS 内联成 var(--zp-sN)） */
 .zp-orb {
   flex: none;

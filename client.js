@@ -3723,6 +3723,19 @@ function tierOf(panelW) {
 }
 ZWUI.tierOf = tierOf;
 
+/* 紫微师面板和主区域怎么分这块面板（ADR-0006）。纯函数。
+   docked    只有宽档且面板开着才并排（占一列）；其余时候它浮在上面，不占宽度
+   width     并排时紫微师的宽度（px）；不是宽档时是 0
+   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位 */
+const AS_W_MIN = 360;
+function asLayoutOf(panelW, prefs, open) {
+  const tier = tierOf(panelW);
+  const width = tier === 'wide' ? AS_W_MIN : 0;
+  const docked = tier === 'wide' && !!open;
+  return { docked: docked, width: width, mainTier: docked ? tierOf(panelW - width) : tier };
+}
+ZWUI.asLayoutOf = asLayoutOf;
+
 /* 外观偏好只有三个值：dark（默认）/ light / auto（跟随 DSH）。别的一律按 dark。 */
 function themePrefOf(v) {
   return v === 'light' || v === 'auto' ? v : 'dark';
@@ -7549,7 +7562,7 @@ const CSS = `/* ---- src/ui/css/00-tokens.css ---- */
  *   两边的键集合完全相同，值登记在 tokens.md §2；改值先改文档，体检脚本逐个核对。
  * - data-theme 由 90-app.js 的 ProApp 按偏好写（dark / light；跟随 DSH 时由脚本解析成这两个之一）。
  *   样式表里不读宿主的颜色变量，也不用 body[data-ds-dark-theme] 选择器。
- * - 根节点按面板实测宽度分档（data-w = narrow / mid / wide），不用视口媒体查询。
+ * - 根节点按面板实测宽度分档（data-w = narrow / mid / wide），不用视口媒体查询。主区域另有 data-main（见 10-base.css）。
  * ================================================================ */
 .zp-root {
   /* 系统色：底、卡片、卡片里再抬一层；四级文字；两级描边；悬停；主按钮；遮罩 */
@@ -7676,7 +7689,9 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
  * 10-base：外壳、顶栏、通用控件（按钮、页签、chip、卡片）、减少动态效果
  *
  * 外壳的结构（90-app.js 的 ProApp 渲染）：
- *   .zp-root[data-w="narrow|mid|wide"][data-view="home|chart"][data-stage="board|report"][data-panel="open|closed"]
+ *   .zp-root[data-w="narrow|mid|wide"][data-main="narrow|mid|wide"][data-view="home|chart"][data-stage="board|report"][data-panel="open|closed"]
+ *     data-w 是整块面板的档位：紫微师并排还是浮出、首页和浮层怎么排。
+ *     data-main 是主区域（.zp-main：顶栏、命盘页、报告页）的档位：紫微师并排时主区域比面板窄，按它自己的宽度算（ADR-0006）。
  *     .zp-shell
  *       .zp-main
  *         header.zp-head                HEAD
@@ -7736,16 +7751,16 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
   border-bottom: 1px solid var(--zp-line-2);
   background: var(--zp-bg);
 }
-.zp-root[data-w="narrow"] .zp-head { height: 52px; padding: 0 12px }
+.zp-root[data-main="narrow"] .zp-head { height: 52px; padding: 0 12px }
 /* 窄档的命盘页：顶栏两行，页签独占第二行 */
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head {
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head {
   height: auto;
   flex-wrap: wrap;
   row-gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head .zp-seg { order: 9; width: 100%; display: flex }
-.zp-root[data-w="narrow"][data-view="chart"] .zp-head .zp-seg button { flex: 1; padding: 4px 0 }
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head .zp-seg { order: 9; width: 100%; display: flex }
+.zp-root[data-main="narrow"][data-view="chart"] .zp-head .zp-seg button { flex: 1; padding: 4px 0 }
 .zp-grow { flex: 1 }
 
 .zp-crumb {
@@ -7790,7 +7805,7 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
   line-height: 18px;
   white-space: nowrap;
 }
-.zp-root[data-w="narrow"] .zp-crumb .zp-badge { display: none }
+.zp-root[data-main="narrow"] .zp-crumb .zp-badge { display: none }
 /* 小星球：和首页那颗是同一颗，颜色取命宫主星（--zp-c 由 JS 内联成 var(--zp-sN)） */
 .zp-orb {
   flex: none;
@@ -9518,29 +9533,29 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
 @container zp-side (max-height: 470px) { .zp-pat-desc { display: none } }
 
 /* ---------------- 窄档：盘在上，下面一张卡，用三个页签切换，照样一屏 ---------------- */
-.zp-root[data-w="narrow"] .zp-body {
+.zp-root[data-main="narrow"] .zp-body {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"] .zp-board-wrap { order: 1 }
-.zp-root[data-w="narrow"] .zp-side { order: 2; gap: 8px; height: 224px }
-.zp-root[data-w="narrow"] .zp-board {
+.zp-root[data-main="narrow"] .zp-board-wrap { order: 1 }
+.zp-root[data-main="narrow"] .zp-side { order: 2; gap: 8px; height: 224px }
+.zp-root[data-main="narrow"] .zp-board {
   gap: 2px;
   width: min(100cqw, 100cqh * .92);
   height: min(100cqh, 100cqw / .74);
 }
-.zp-root[data-w="narrow"] .zp-panes { flex: none; display: flex }
-.zp-root[data-w="narrow"] .zp-panes button { flex: 1; padding: 4px 0 }
-.zp-root[data-w="narrow"] .zp-side .zp-card { display: none; flex: 1 1 auto; overflow: hidden }
-.zp-root[data-w="narrow"] .zp-side[data-pane="scope"] .zp-scope,
-.zp-root[data-w="narrow"] .zp-side[data-pane="pats"] .zp-pats,
-.zp-root[data-w="narrow"] .zp-side[data-pane="detail"] .zp-detail { display: flex }
-.zp-root[data-w="narrow"] .zp-brief { -webkit-line-clamp: 1 }
-.zp-root[data-w="narrow"] .zp-pat-desc { -webkit-line-clamp: 2 }
+.zp-root[data-main="narrow"] .zp-panes { flex: none; display: flex }
+.zp-root[data-main="narrow"] .zp-panes button { flex: 1; padding: 4px 0 }
+.zp-root[data-main="narrow"] .zp-side .zp-card { display: none; flex: 1 1 auto; overflow: hidden }
+.zp-root[data-main="narrow"] .zp-side[data-pane="scope"] .zp-scope,
+.zp-root[data-main="narrow"] .zp-side[data-pane="pats"] .zp-pats,
+.zp-root[data-main="narrow"] .zp-side[data-pane="detail"] .zp-detail { display: flex }
+.zp-root[data-main="narrow"] .zp-brief { -webkit-line-clamp: 1 }
+.zp-root[data-main="narrow"] .zp-pat-desc { -webkit-line-clamp: 2 }
 /* 窄档一次只看一张卡、高度是定的：时间条和宫干四化不放 */
-.zp-root[data-w="narrow"] .zp-strip, .zp-root[data-w="narrow"] .zp-kv-fly { display: none }
+.zp-root[data-main="narrow"] .zp-strip, .zp-root[data-main="narrow"] .zp-kv-fly { display: none }
 /* ---- src/ui/css/80-assistant.css ---- */
 /* ================================================================
  * 80-assistant：紫微师面板。宽档和命盘并排（外壳的第二列），中、窄档浮在命盘上
@@ -10296,14 +10311,14 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
 .zp-root .zp-rpick { color: var(--zp-on-primary) }
 
 /* ---------------- 窄档：目录变成横向的一条，阅读栏在下面 ---------------- */
-.zp-root[data-w="narrow"] .zp-rbody {
+.zp-root[data-main="narrow"] .zp-rbody {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"] .zp-rtoc { gap: 6px; padding: 8px 12px }
-.zp-root[data-w="narrow"] .zp-toc {
+.zp-root[data-main="narrow"] .zp-rtoc { gap: 6px; padding: 8px 12px }
+.zp-root[data-main="narrow"] .zp-toc {
   flex-direction: row;
   gap: 4px;
   margin: 0;
@@ -10311,19 +10326,19 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   overflow-y: hidden;
   scrollbar-width: none;
 }
-.zp-root[data-w="narrow"] .zp-toc button {
+.zp-root[data-main="narrow"] .zp-toc button {
   flex: none;
   gap: 4px;
   padding: 2px 8px;
   border: 1px solid var(--zp-line);
   white-space: nowrap;
 }
-.zp-root[data-w="narrow"] .zp-toc button i { width: auto }
-.zp-root[data-w="narrow"] .zp-toc-now { display: none }
-.zp-root[data-w="narrow"] .zp-rscroll { padding: 20px 16px 48px }
-.zp-root[data-w="narrow"] .zp-rtop { gap: 12px; margin-bottom: 20px; padding-bottom: 16px }
-.zp-root[data-w="narrow"] .zp-rtop .zp-emblem { width: 72px; height: 72px }
-.zp-root[data-w="narrow"] .zp-rtop h1 { font-size: 20px }
+.zp-root[data-main="narrow"] .zp-toc button i { width: auto }
+.zp-root[data-main="narrow"] .zp-toc-now { display: none }
+.zp-root[data-main="narrow"] .zp-rscroll { padding: 20px 16px 48px }
+.zp-root[data-main="narrow"] .zp-rtop { gap: 12px; margin-bottom: 20px; padding-bottom: 16px }
+.zp-root[data-main="narrow"] .zp-rtop .zp-emblem { width: 72px; height: 72px }
+.zp-root[data-main="narrow"] .zp-rtop h1 { font-size: 20px }
 `;
 /* ---- src/ui/50-parts.js ---- */
 /* ================================================================
@@ -14584,7 +14599,8 @@ ZWUI.rvUnwritten = rvUnwritten;
  * 90-app：ProApp（面板根组件）、顶栏、Boundary（错误边界）、插件入口 __ziweiPlugin（factory 的返回值）（T5a）
  *
  * ProApp 渲染的外壳（结构见 css/10-base.css 开头）：
- *   div.zp-root[data-w][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
+ *   div.zp-root[data-w][data-main][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
+ *                                            data-main 是主区域的档位（asLayoutOf：紫微师并排时主区域比面板窄）；
  *                                            data-theme 是 dark / light（偏好 prefs.theme，auto 时跟宿主）
  *     div.zp-shell
  *       div.zp-main
@@ -14602,6 +14618,7 @@ ZWUI.rvUnwritten = rvUnwritten;
  *       Toast
  * 视图组件由后面的任务写：ProApp 用 typeof 判断它存在才渲染，所以那些任务不用改这个文件。
  * 每个视图都收到 props { tier: 'narrow' | 'mid' | 'wide', theme: 'dark' | 'light' }（都不在 store 里），各包一层错误边界：
+ * 命盘页和报告页收到的 tier 是主区域的档位，其余视图（首页、紫微师、浮层）收到的是整块面板的档位。
  * 一个视图出错只把它自己换成错误提示，其余视图照常。
  *
  * ProApp 只订阅 view / stage / panelOpen / chartId / sheet / modal；顶栏的命盘部分（HeadChart）另外订阅
@@ -14793,9 +14810,11 @@ function ProApp(props) {
 
   const viewProps = { tier: tier, theme: theme };
   const inChart = app.view === 'chart';
+  const lay = asLayoutOf(panelW, null, inChart && app.panel);
+  const mainProps = { tier: lay.mainTier, theme: theme };
   return h('div', {
     className: 'zp-root', ref: rootRef, onKeyDown: onKeyDown,
-    'data-w': tier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
+    'data-w': tier, 'data-main': lay.mainTier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
   },
   h('div', { className: 'zp-shell' },
     h('div', { className: 'zp-main' },
@@ -14804,8 +14823,8 @@ function ProApp(props) {
         h(Boundary, { key: inChart ? 'head-chart' : 'head-home' }, inChart ? h(HeadChart) : h(HeadHome))),
       typeof HomeView === 'function' ? h(Boundary, { key: 'home' }, h(HomeView, viewProps)) : null,
       inChart ? h('section', { key: 'chart', className: 'zp-chart', ref: chartRef },
-        typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, viewProps)) : null,
-        typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, viewProps)) : null) : null),
+        typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, mainProps)) : null,
+        typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, mainProps)) : null) : null),
     inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, viewProps)) : null,
     app.sheet && typeof SheetHost === 'function' ? h(Boundary, { key: 'sheet' }, h(SheetHost, viewProps)) : null,
     app.modal === 'settings' && typeof SettingsModal === 'function'

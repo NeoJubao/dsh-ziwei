@@ -280,6 +280,34 @@ export default async function shell(t) {
   const root0 = tree ? findByClass(tree, 'zp-root')[0] : null;
   ok('首帧（面板宽度还没量到）根节点 data-w="narrow"', !!root0 && root0.props['data-w'] === 'narrow', root0 && root0.props['data-w']);
 
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.2、ADR-0006）：主区域（顶栏、命盘页、报告页）按自己的宽度另算一个档位。
+     紫微师并排时它占掉一列，主区域比整块面板窄；data-w 的含义不变 */
+  const asLayoutOf = ZWUi && ZWUi.asLayoutOf;
+  const lay = (w, open) => { const r = (asLayoutOf && asLayoutOf(w, {}, open)) || {}; return [r.docked, r.mainTier]; };
+  const layCases = [
+    [1180, true, [true, 'mid']],      /* 并排：1180 − 360 = 820 */
+    [1180, false, [false, 'wide']],   /* 面板关着：主区域就是整块面板 */
+    [1179, true, [false, 'mid']],     /* 中档浮出：不占列 */
+    [500, true, [false, 'narrow']],
+    [0, true, [false, 'narrow']]
+  ];
+  const layGot = layCases.map(([w, open]) => lay(w, open));
+  ok('asLayoutOf：只有宽档且面板开着才并排；主区域的档位 = tierOf(面板宽 − 并排的紫微师宽)，不并排时等于 tierOf(面板宽)',
+    typeof asLayoutOf === 'function' && layCases.every(([, , want], i) => JSON.stringify(layGot[i]) === JSON.stringify(want)), JSON.stringify(layGot));
+  ok('asLayoutOf：面板 1180 宽、没有偏好时紫微师宽 360（和 2.2.0 一样）',
+    typeof asLayoutOf === 'function' && asLayoutOf(1180, {}, true).width === 360, asLayoutOf && JSON.stringify(asLayoutOf(1180, {}, true)));
+  ok('首帧根节点 data-main="narrow"', !!root0 && root0.props['data-main'] === 'narrow', root0 && root0.props['data-main']);
+  /* 样式跟哪个档位：命盘页、报告页整份看 data-main；顶栏和面包屑的窄档规则看 data-main；紫微师、首页、浮层看 data-w */
+  const cssOf = (name) => { const f = ((sources && sources.css) || []).find((x) => x.name === name); return f ? f.text.replace(/\/\*[\s\S]*?\*\//g, '') : ''; };
+  const mainOnly = ['70-chart.css', '86-reportview.css'].filter((n) => /\[data-w[=\]]/.test(cssOf(n)));
+  ok('70-chart.css、86-reportview.css 里没有按 data-w 写的规则', !!cssOf('70-chart.css') && mainOnly.length === 0, mainOnly.join(', '));
+  const headByW = cssOf('10-base.css').split('}').filter((r) => /\[data-w=/.test(r) && /\.zp-(head|crumb)\b/.test(r)).map((r) => r.trim().split('{')[0].trim());
+  ok('10-base.css：顶栏、面包屑的规则不看 data-w', !!cssOf('10-base.css') && headByW.length === 0, headByW.join(' | '));
+  const mainRules = ['10-base.css', '70-chart.css', '86-reportview.css'].map((n) => (cssOf(n).match(/\[data-main="narrow"\]/g) || []).length);
+  ok('三份样式里都有 data-main="narrow" 的规则', mainRules.every((n) => n > 0), JSON.stringify(mainRules));
+  const asByMain = ['80-assistant.css', '60-home.css', '50-parts.css'].filter((n) => /\[data-main[=\]]/.test(cssOf(n)));
+  ok('紫微师、首页、浮层的样式不看 data-main', asByMain.length === 0, asByMain.join(', '));
+
   await shellViews(t);
   await shellLifecycle(t);
 }

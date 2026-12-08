@@ -161,14 +161,14 @@
 .zp-root .zp-rpick { color: var(--zp-on-primary) }
 
 /* ---------------- 窄档：目录变成横向的一条，阅读栏在下面 ---------------- */
-.zp-root[data-w="narrow"] .zp-rbody {
+.zp-root[data-main="narrow"] .zp-rbody {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"] .zp-rtoc { gap: 6px; padding: 8px 12px }
-.zp-root[data-w="narrow"] .zp-toc {
+.zp-root[data-main="narrow"] .zp-rtoc { gap: 6px; padding: 8px 12px }
+.zp-root[data-main="narrow"] .zp-toc {
   flex-direction: row;
   gap: 4px;
   margin: 0;
@@ -176,16 +176,16 @@
   overflow-y: hidden;
   scrollbar-width: none;
 }
-.zp-root[data-w="narrow"] .zp-toc button {
+.zp-root[data-main="narrow"] .zp-toc button {
   flex: none;
   gap: 4px;
   padding: 2px 8px;
   border: 1px solid var(--zp-line);
   white-space: nowrap;
 }
-.zp-root[data-w="narrow"] .zp-toc button i { width: auto }
-.zp-root[data-w="narrow"] .zp-toc-now { display: none }
-.zp-root[data-w="narrow"] .zp-rscroll { padding: 20px 16px 48px }
-.zp-root[data-w="narrow"] .zp-rtop { gap: 12px; margin-bottom: 20px; padding-bottom: 16px }
-.zp-root[data-w="narrow"] .zp-rtop .zp-emblem { width: 72px; height: 72px }
-.zp-root[data-w="narrow"] .zp-rtop h1 { font-size: 20px }
+.zp-root[data-main="narrow"] .zp-toc button i { width: auto }
+.zp-root[data-main="narrow"] .zp-toc-now { display: none }
+.zp-root[data-main="narrow"] .zp-rscroll { padding: 20px 16px 48px }
+.zp-root[data-main="narrow"] .zp-rtop { gap: 12px; margin-bottom: 20px; padding-bottom: 16px }
+.zp-root[data-main="narrow"] .zp-rtop .zp-emblem { width: 72px; height: 72px }
+.zp-root[data-main="narrow"] .zp-rtop h1 { font-size: 20px }

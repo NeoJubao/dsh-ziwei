@@ -145,6 +145,8 @@ export default async function assistantChecks(t) {
   await safe('宽档', async () => {
     mount(1300);
     eq('面板关着：不渲染 aside.zp-assistant', panel(), null);
+    const rootAttr = (k) => attr(one(tree(), 'zp-root'), k);
+    eq('宽档、面板关着：data-w = data-main = wide', [rootAttr('data-w'), rootAttr('data-main')], ['wide', 'wide']);
     const before = pipe.calls.length;
     await open();
     const a = panel();
@@ -152,6 +154,7 @@ export default async function assistantChecks(t) {
       [a && a.type, attr(a, 'data-region'), attr(a, 'role'), attr(a, 'aria-modal'), findByClass(tree(), 'zp-as-mask').length],
       ['aside', 'ASSISTANT', undefined, undefined, 0]);
     eq('打开面板不发请求', pipe.calls.length - before, 0);
+    eq('宽档、面板并排（1300 宽）：data-w 还是 wide，主区域是 mid', [rootAttr('data-w'), rootAttr('data-main')], ['wide', 'mid']);
     ok('打开面板：焦点在输入框', !!ta() && rt.doc.activeElement === ta().node);
     rt.click(byLabel(panel(), ZH.close));
     eq('点「关闭」：面板关上、aside 不在了', [store.getState().session.panelOpen, panel()], [false, null]);
@@ -169,6 +172,7 @@ export default async function assistantChecks(t) {
         [findByClass(tree(), 'zp-as-mask').length, attr(a, 'role'), attr(a, 'aria-modal'), attr(a, 'aria-label'), attr(a, 'data-region')],
         [1, 'dialog', 'true', ZH.title, 'ASSISTANT']);
       eq(`${tier}：打开不发请求`, pipe.calls.length - before, 0);
+      eq(`${tier}：浮出不占列，data-main 等于 data-w`, attr(one(tree(), 'zp-root'), 'data-main'), attr(one(tree(), 'zp-root'), 'data-w'));
       ok(`${tier}：焦点进了面板`, a.node.contains(rt.doc.activeElement));
       const list = win.ZWUi.parts.focusablesIn(a.node);
       list[list.length - 1].focus();

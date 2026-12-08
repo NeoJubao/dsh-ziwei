@@ -604,26 +604,26 @@
 @container zp-side (max-height: 470px) { .zp-pat-desc { display: none } }
 
 /* ---------------- 窄档：盘在上，下面一张卡，用三个页签切换，照样一屏 ---------------- */
-.zp-root[data-w="narrow"] .zp-body {
+.zp-root[data-main="narrow"] .zp-body {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
   padding: 8px 12px;
 }
-.zp-root[data-w="narrow"] .zp-board-wrap { order: 1 }
-.zp-root[data-w="narrow"] .zp-side { order: 2; gap: 8px; height: 224px }
-.zp-root[data-w="narrow"] .zp-board {
+.zp-root[data-main="narrow"] .zp-board-wrap { order: 1 }
+.zp-root[data-main="narrow"] .zp-side { order: 2; gap: 8px; height: 224px }
+.zp-root[data-main="narrow"] .zp-board {
   gap: 2px;
   width: min(100cqw, 100cqh * .92);
   height: min(100cqh, 100cqw / .74);
 }
-.zp-root[data-w="narrow"] .zp-panes { flex: none; display: flex }
-.zp-root[data-w="narrow"] .zp-panes button { flex: 1; padding: 4px 0 }
-.zp-root[data-w="narrow"] .zp-side .zp-card { display: none; flex: 1 1 auto; overflow: hidden }
-.zp-root[data-w="narrow"] .zp-side[data-pane="scope"] .zp-scope,
-.zp-root[data-w="narrow"] .zp-side[data-pane="pats"] .zp-pats,
-.zp-root[data-w="narrow"] .zp-side[data-pane="detail"] .zp-detail { display: flex }
-.zp-root[data-w="narrow"] .zp-brief { -webkit-line-clamp: 1 }
-.zp-root[data-w="narrow"] .zp-pat-desc { -webkit-line-clamp: 2 }
+.zp-root[data-main="narrow"] .zp-panes { flex: none; display: flex }
+.zp-root[data-main="narrow"] .zp-panes button { flex: 1; padding: 4px 0 }
+.zp-root[data-main="narrow"] .zp-side .zp-card { display: none; flex: 1 1 auto; overflow: hidden }
+.zp-root[data-main="narrow"] .zp-side[data-pane="scope"] .zp-scope,
+.zp-root[data-main="narrow"] .zp-side[data-pane="pats"] .zp-pats,
+.zp-root[data-main="narrow"] .zp-side[data-pane="detail"] .zp-detail { display: flex }
+.zp-root[data-main="narrow"] .zp-brief { -webkit-line-clamp: 1 }
+.zp-root[data-main="narrow"] .zp-pat-desc { -webkit-line-clamp: 2 }
 /* 窄档一次只看一张卡、高度是定的：时间条和宫干四化不放 */
-.zp-root[data-w="narrow"] .zp-strip, .zp-root[data-w="narrow"] .zp-kv-fly { display: none }
+.zp-root[data-main="narrow"] .zp-strip, .zp-root[data-main="narrow"] .zp-kv-fly { display: none }
