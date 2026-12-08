@@ -3042,6 +3042,9 @@ const DICT = {
     "sheetCityHintAmbiguous": "叫「{text}」的有 {n} 个：{options}。写全了才能按经度校正，先按钟表时间排盘",
     "sheetCityHintTyping": "还没认出「{text}」。是不是：{options}？可以从下拉里选，或接着写全",
     "sheetCityHintUnknown": "没找到「{text}」，先按钟表时间排盘。可以换个写法，或直接填经度（如 116.4）",
+    "sheetDst": "夏令时",
+    "sheetDstHintOn": "1986–1991 年夏天实行夏令时，钟表快 1 小时。钟表 {clock} 按标准时间 {standard} 排",
+    "sheetDstHintOff": "1986–1991 年夏天实行夏令时，钟表快 1 小时。现在按钟表时间 {clock} 排，没有减 1 小时",
     "sheetSolar": "真太阳时",
     "sheetSolarOn": "校正",
     "sheetSolarOff": "不校正",
@@ -3566,6 +3569,9 @@ const DICT = {
     "sheetCityHintAmbiguous": "There are {n} places called \"{text}\": {options}. Enter the full name to correct for longitude. Using clock time for now.",
     "sheetCityHintTyping": "\"{text}\" isn't recognised yet. Did you mean {options}? Pick one from the list or keep typing.",
     "sheetCityHintUnknown": "No match for \"{text}\", using clock time. Try another spelling or enter a longitude (e.g. 116.4)",
+    "sheetDst": "Daylight saving time",
+    "sheetDstHintOn": "China observed daylight saving time in the summers of 1986–1991, with clocks one hour ahead. {clock} on the clock is charted as {standard} standard time.",
+    "sheetDstHintOff": "China observed daylight saving time in the summers of 1986–1991, with clocks one hour ahead. The clock time {clock} is used as it is.",
     "sheetSolar": "True solar time",
     "sheetSolarOn": "Correct",
     "sheetSolarOff": "Don't correct",
@@ -13098,7 +13104,11 @@ ZWUI.onboarding = {
  *   开关都走 50-parts 的 openSheet(kind, chartId) / closeLayers()；外框用 Sheet 部件（遮罩、焦点陷阱、Esc、焦点归还）。
  *
  * 生辰表单（BirthFormSheet）：v5 InputForm 的全部内容——称呼、公历 / 农历、年月日、闰月、时、分、性别、
- *   出生城市（实时提示按哪里校正）、「更多选项」里的职业和四项排盘口径（各带一行说明）。
+ *   出生城市（实时提示按哪里校正）、夏令时（只在钟点落在 1986–1991 年的夏令时区间里时出现）、真太阳时、
+ *   「更多选项」里的职业和四项排盘口径（各带一行说明）。
+ *   - 夏令时这一行（spec 2026-12-08_novice-feedback §3.8）：新盘默认校正；改生辰时，原来在区间里而没校正的盘
+ *     （老条目，或用户关掉的）停在不校正。保存时只有钟点在区间里才写 settings.dst：校正写 true，用户点了不校正写 false，
+ *     老条目没碰这一项就不写。新建表单的草稿不存这个选择（下一张新盘还是默认校正）。
  *   - 新建（直接填表；sheetChartId 为空，或是示例盘）：预填 v5 的表单草稿（store.api.form；挂载后在 layout effect 里读，
  *     渲染里不碰 storage），改动随手写回草稿。排盘 → store.addChart（v5 形状，最前面）、引导结束、关浮层、
  *     打开新盘的本命并打开紫微师面板（和引导问答排盘一样）。
@@ -13148,8 +13158,27 @@ function sheetInt(v) {
   return /^\d+$/.test(s) ? +s : null;
 }
 
-/* 表单 → { input }（v5 computeFrom 的字段）或 { error } */
-function sheetInputOf(f) {
+/* 夏令时这一行：钟点落在 1986–1991 年的夏令时区间里才有。钟点或日期没填全时不问（不拿 0 点去猜）。
+ * → null 或 { on, check }：on 是这一行现在选的是不是校正；check 是引擎的 { clock, standard, dayShift }。
+ * dstDefault 是没有明确选过时的默认值（见 sheetDstDefault）。 */
+function sheetDstOf(f, dstDefault) {
+  if (sheetInt(f.year) === null || sheetInt(f.month) === null || sheetInt(f.day) === null || sheetInt(f.hour) === null) return null;
+  const minuteText = String(f.minute == null ? '' : f.minute).trim();
+  const check = dstCheckOf(Object.assign({}, f, { minute: minuteText === '' ? 0 : f.minute }));
+  if (!check) return null;
+  const chosen = f.settings ? f.settings.dst : undefined;
+  return { on: chosen === true || (chosen !== false && dstDefault !== false), chosen: chosen, check: check };
+}
+
+/* 没有明确选过时的默认值：新盘校正；改生辰时，原来就在区间里而没校正的盘不校正（保持它原来的样子），
+ * 原来不在区间里的盘（改生辰才改进来的）校正 */
+function sheetDstDefault(original) {
+  if (!original) return true;
+  return !!(original.settings && original.settings.dst === true) || !dstCheckOf(original);
+}
+
+/* 表单 → { input }（v5 computeFrom 的字段）或 { error }。dstDefault 见 sheetDstDefault，不传按新盘算 */
+function sheetInputOf(f, dstDefault) {
   const y = sheetInt(f.year), mo = sheetInt(f.month), d = sheetInt(f.day);
   if (y === null || mo === null || d === null) return { error: t('sheetDateMissing') };
   const hh = sheetInt(f.hour);
@@ -13167,6 +13196,11 @@ function sheetInputOf(f) {
     city: String(f.city || ''), place: String(f.place || ''), occupation: String(f.occupation || '').trim(),
     settings: Object.assign({}, DEFAULT_FORM.settings, f.settings || {})
   };
+  /* 夏令时：只有钟点在区间里才留这一项。校正写 true；不校正只在用户明确选过时写 false（老条目没碰就不写） */
+  const dst = sheetDstOf(f, dstDefault);
+  delete input.settings.dst;
+  if (dst && dst.on) input.settings.dst = true;
+  else if (dst && dst.chosen === false) input.settings.dst = false;
   const check = obChartOf(input);
   return check.error ? { error: check.error } : { input: input };
 }
@@ -13270,6 +13304,9 @@ function BirthFormFields(props) {
     if (v === 'off') next.trueSolar = false; else delete next.trueSolar;
     set({ settings: next });
   };
+  /* 夏令时：区间外没有这一行 */
+  const dst = sheetDstOf(f, props.dstDefault);
+  const dstStandard = dst ? (dst.check.dayShift < 0 ? t('obDstPrevDay', { time: dst.check.standard }) : dst.check.standard) : '';
   const onCity = function (v) {
     const r = parseBirthplace(v);
     set({
@@ -13324,6 +13361,12 @@ function BirthFormFields(props) {
       return h('option', { key: o.value, value: o.value, label: o.note || undefined });
     }))
   ], city.hint, city.warn),
+  /* 夏令时在真太阳时前面：先把钟表时间换成标准时间，再按经度校正 */
+  dst ? sheetField('dst', t('sheetDst'), h(Seg, {
+    radio: true, label: t('sheetDst'), value: dst.on ? 'on' : 'off',
+    items: [{ id: 'on', label: t('sheetSolarOn') }, { id: 'off', label: t('sheetSolarOff') }],
+    onChange: function (v) { setSetting('dst', v === 'on'); }
+  }), t(dst.on ? 'sheetDstHintOn' : 'sheetDstHintOff', { clock: dst.check.clock, standard: dstStandard })) : null,
   /* 和年界、月界那几项一样是这张盘的口径，但放在主区域：它直接决定时辰 */
   sheetField('solar', t('sheetSolar'), h(Seg, {
     radio: true, label: t('sheetSolar'), value: solarOff ? 'off' : 'on',
@@ -13346,6 +13389,14 @@ function BirthFormFields(props) {
       [{ id: true, label: t('sheetFlTrue') }, { id: false, label: t('sheetFlFalse') }])));
 }
 
+/* 新建表单的草稿：夏令时的选择不存。它是对着某一个生辰选的，留在草稿里会悄悄带到下一张新盘上 */
+function sheetDraftOf(form) {
+  if (!form || !form.settings || !('dst' in form.settings)) return form;
+  const settings = Object.assign({}, form.settings);
+  delete settings.dst;
+  return Object.assign({}, form, { settings: settings });
+}
+
 function BirthFormSheet(props) {
   const store = appStore();
   /* 打开时定下来：改哪张盘（示例盘、找不到的盘都按新建，示例盘的生辰作预填） */
@@ -13354,6 +13405,8 @@ function BirthFormSheet(props) {
     return e ? { id: e.sample ? null : e.id, input: e.input } : null;
   });
   const editId = target && target.id ? target.id : null;
+  /* 夏令时那一行的默认值，打开时定下来：新盘（含拿示例盘预填的）校正，改生辰看这张盘原来的样子 */
+  const [dstDefault] = useState(function () { return sheetDstDefault(editId ? target.input : null); });
   const [form, setForm] = useState(function () { return target ? sheetFormOf(target.input) : null; });
   const [error, setError] = useState('');
   /* 新建：草稿在 storage 里，挂载后读（渲染里不碰 storage）；layout effect 里设，第一帧画出来之前就换上 */
@@ -13365,11 +13418,11 @@ function BirthFormSheet(props) {
     const next = Object.assign({}, form, patch);
     setForm(next);
     if (error) setError('');
-    if (!editId) appStore().api.form.save(next);
+    if (!editId) appStore().api.form.save(sheetDraftOf(next));
   };
   const submit = function () {
     if (!form) return;
-    const r = sheetInputOf(form);
+    const r = sheetInputOf(form, dstDefault);
     if (r.error) { setError(r.error); return; }
     const st = appStore();
     if (editId) {
@@ -13399,7 +13452,7 @@ function BirthFormSheet(props) {
     }, editId ? t('sheetRecompute') : t('obDraw'))
   ];
   return h(Sheet, { title: editId ? t('headEditBirth') : t('sheetNewTitle'), onClose: closeLayers, footer: footer },
-    form ? h(BirthFormFields, { form: form, set: set, onSubmit: submit }) : null);
+    form ? h(BirthFormFields, { form: form, set: set, onSubmit: submit, dstDefault: dstDefault }) : null);
 }
 
 /* ---------------- 全部命盘 ---------------- */

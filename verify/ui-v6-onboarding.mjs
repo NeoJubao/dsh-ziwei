@@ -1004,6 +1004,114 @@ export default async function onboardingChecks(t) {
     st3.goHome();
   });
 
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.8）：夏令时这一行只在钟点落在 1986–1991 年的夏令时区间里时出现。
+     用例是黄金用例的合成变体 1988-07-10 10:30 男 经度 105.97：校正是辰时、命宫寅，不校正是巳时、命宫丑。 */
+  const dstRadios = () => { const g = tablist(sheet(), '夏令时'); return g ? find(g, (n) => attr(n, 'role') === 'radio').map((n) => [text(n), attr(n, 'aria-checked')]) : null; };
+  const dstPick = (label) => { rt3.click(find(tablist(sheet(), '夏令时'), (n) => attr(n, 'role') === 'radio').find((n) => text(n) === label)); };
+  const dstHint = () => { const f = fieldOf(sheet(), '夏令时'); return f ? text(findByClass(f, 'zp-field-hint')[0]) : null; };
+  const fill = (map) => { for (const k of Object.keys(map)) type3(inputByLabel(sheet(), k), map[k]); };
+  const viewOf = (e) => { const c = st3.chartOf(e); return [c.timeName, c.soulBranch, !!(c.meta && c.meta.dst)]; };
+  /* 这两组新排的盘用完就删：后面「全部命盘」的断言数的是前面留下的那四张 */
+  const drop = (id) => { st3.removeChart(id); st3.dismissToast(); rt3.flush(); };
+  safe('夏令时：新建', () => {
+    const kept = st3.getState().library.map((e) => e.id);
+    const focusBefore = st3.getState().session.focusId;
+    st3.goHome();
+    env3.P.openSheet('birth');
+    rt3.flush();
+    eq('不在区间里的生辰（草稿是 1992 年）：没有夏令时这一行', dstRadios(), null);
+    fill({ 年: '1988', 月: '7', 日: '10', 时: '10', 分: '30' });
+    eq('1988-07-10 10:30：出现一行单选，新盘默认校正', dstRadios(), [['校正', 'true'], ['不校正', 'false']]);
+    eq('说明写出钟表几点按标准时间几点排', dstHint(), '1986–1991 年夏天实行夏令时，钟表快 1 小时。钟表 10:30 按标准时间 09:30 排');
+    const order = find(sheet(), (n) => n.type === 'div' && classesOf(n).includes('zp-field')).map((n) => text(flat(n.children)[0]));
+    eq('这一行排在出生城市和真太阳时之间', order.slice(order.indexOf('出生城市（选填）'), order.indexOf('真太阳时') + 1), ['出生城市（选填）', '夏令时', '真太阳时']);
+    fill({ 时: '' });
+    eq('钟点空着：这一行不出现（不拿 0 点去猜）', dstRadios(), null);
+    fill({ 时: '0' });
+    eq('零点段：标准时间是前一天', dstHint(), '1986–1991 年夏天实行夏令时，钟表快 1 小时。钟表 00:30 按标准时间 前一天 23:30 排');
+    fill({ 时: '10' });
+    dstPick('不校正');
+    eq('选不校正：选中的换过来，说明换成按钟表时间排', [dstRadios(), dstHint()],
+      [[['校正', 'false'], ['不校正', 'true']], '1986–1991 年夏天实行夏令时，钟表快 1 小时。现在按钟表时间 10:30 排，没有减 1 小时']);
+    eq('草稿里不存这个选择：下一张新盘还是默认校正', 'dst' in JSON.parse(storage3.getItem('ziwei-pro.form')).settings, false);
+    submit3();
+    const off = st3.getState().library[0];
+    eq('关着排盘：条目带 dst: false，巳时、命宫丑', [off.input.settings.dst, viewOf(off)], [false, ['巳时', '丑', false]]);
+    st3.goHome();
+    st3.setPanel(false);
+    env3.P.openSheet('birth');
+    rt3.flush();
+    eq('再打开新建表单：同一个生辰，又是默认校正', [val('年'), dstRadios()], ['1988', [['校正', 'true'], ['不校正', 'false']]]);
+    submit3();
+    const on = st3.getState().library[0];
+    eq('默认排盘：条目带 dst: true，辰时、命宫寅', [on.input.settings.dst, Object.keys(on.input.settings).join(','), viewOf(on)],
+      [true, 'yearDivide,monthDivide,dayDivide,fixLeap,dst', ['辰时', '寅', true]]);
+    st3.goHome();
+    st3.setPanel(false);
+    env3.P.openSheet('birth');
+    rt3.flush();
+    fill({ 年: '1992' });
+    eq('把年份改到区间外：这一行不见了', dstRadios(), null);
+    submit3();
+    eq('区间外的新盘：settings 还是原来的四项', st3.getState().library[0].input.settings, SETTINGS);
+    st3.goHome();
+    st3.setPanel(false);
+    st3.getState().library.filter((e) => kept.indexOf(e.id) < 0).forEach((e) => drop(e.id));
+    st3.patchSession({ focusId: focusBefore });
+    eq('（收尾）命盘库回到这一组之前的样子', st3.getState().library.map((e) => e.id), kept);
+  });
+
+  safe('夏令时：改生辰', () => {
+    const summer = { name: '', calendar: 'solar', year: 1988, month: 7, day: 10, isLeap: false, hour: 10, minute: 30, gender: 'male',
+      longitude: '105.97', city: '105.97', place: '', occupation: '', settings: Object.assign({}, SETTINGS) };
+    const old = st3.addChart(Object.assign({}, summer), '老条目');
+    env3.P.openSheet('birth', old.id);
+    rt3.flush();
+    eq('老条目（区间内、没有 dst 字段）：这一行停在不校正', dstRadios(), [['校正', 'false'], ['不校正', 'true']]);
+    fill({ 分: '40' });
+    submit3();
+    let cur = st3.getState().library.find((e) => e.id === old.id);
+    eq('没碰这一项就保存：条目还是没有 dst 字段，照旧不校正', [cur.input.minute, cur.input.settings, viewOf(cur)], [40, SETTINGS, ['巳时', '丑', false]]);
+    st3.goHome();
+    env3.P.openSheet('birth', old.id);
+    rt3.flush();
+    dstPick('校正');
+    submit3();
+    cur = st3.getState().library.find((e) => e.id === old.id);
+    eq('老条目改成校正：条目带 dst: true，排出来是辰时、命宫寅', [cur.input.settings.dst, viewOf(cur)], [true, ['辰时', '寅', true]]);
+    st3.goHome();
+    env3.P.openSheet('birth', old.id);
+    rt3.flush();
+    eq('校正着的条目打开表单：停在校正', dstRadios(), [['校正', 'true'], ['不校正', 'false']]);
+    fill({ 时: '11' });
+    eq('改了钟点还在区间里：还是校正', dstRadios(), [['校正', 'true'], ['不校正', 'false']]);
+    dstPick('不校正');
+    submit3();
+    cur = st3.getState().library.find((e) => e.id === old.id);
+    eq('改成不校正：条目带 dst: false', [cur.input.hour, cur.input.settings.dst, !!st3.chartOf(cur).meta.dst], [11, false, false]);
+    st3.goHome();
+    env3.P.openSheet('birth', old.id);
+    rt3.flush();
+    eq('关掉的条目打开表单：停在不校正', dstRadios(), [['校正', 'false'], ['不校正', 'true']]);
+    fill({ 年: '1992' });
+    submit3();
+    cur = st3.getState().library.find((e) => e.id === old.id);
+    eq('改到区间外：条目不留 dst', cur.input.settings, SETTINGS);
+    st3.goHome();
+    env3.P.openSheet('birth', old.id);
+    rt3.flush();
+    eq('区间外的条目：没有这一行', dstRadios(), null);
+    fill({ 年: '1988' });
+    eq('把区间外的条目改进区间：默认校正（它原来没有夏令时的问题）', dstRadios(), [['校正', 'true'], ['不校正', 'false']]);
+    submit3();
+    cur = st3.getState().library.find((e) => e.id === old.id);
+    eq('保存：条目带 dst: true', cur.input.settings.dst, true);
+    st3.goHome();
+    const focusBefore = st3.getState().session.focusId;
+    drop(old.id);
+    if (focusBefore !== old.id) st3.patchSession({ focusId: focusBefore });
+  });
+
   /* ---------------------------------------------------------------- */
   section('v6 浮层：全部命盘');
   const rows = () => findByClass(sheet(), 'zp-list-item');
