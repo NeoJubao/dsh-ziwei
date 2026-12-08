@@ -283,6 +283,8 @@ export default async function shell(t) {
   /* 2026-12-08（spec 2026-12-08_novice-feedback §3.2、ADR-0006）：主区域（顶栏、命盘页、报告页）按自己的宽度另算一个档位。
      紫微师并排时它占掉一列，主区域比整块面板窄；data-w 的含义不变 */
   const asLayoutOf = ZWUi && ZWUi.asLayoutOf;
+  /* 样式跟哪个档位：命盘页、报告页整份看 data-main；顶栏和面包屑的窄档规则看 data-main；紫微师、首页、浮层看 data-w */
+  const cssOf = (name) => { const f = ((sources && sources.css) || []).find((x) => x.name === name); return f ? f.text.replace(/\/\*[\s\S]*?\*\//g, '') : ''; };
   const lay = (w, open) => { const r = (asLayoutOf && asLayoutOf(w, {}, open)) || {}; return [r.docked, r.mainTier]; };
   const layCases = [
     [1180, true, [true, 'mid']],      /* 并排：1180 − 360 = 820 */
@@ -297,8 +299,33 @@ export default async function shell(t) {
   ok('asLayoutOf：面板 1180 宽、没有偏好时紫微师宽 360（和 2.2.0 一样）',
     typeof asLayoutOf === 'function' && asLayoutOf(1180, {}, true).width === 360, asLayoutOf && JSON.stringify(asLayoutOf(1180, {}, true)));
   ok('首帧根节点 data-main="narrow"', !!root0 && root0.props['data-main'] === 'narrow', root0 && root0.props['data-main']);
-  /* 样式跟哪个档位：命盘页、报告页整份看 data-main；顶栏和面包屑的窄档规则看 data-main；紫微师、首页、浮层看 data-w */
-  const cssOf = (name) => { const f = ((sources && sources.css) || []).find((x) => x.name === name); return f ? f.text.replace(/\/\*[\s\S]*?\*\//g, '') : ''; };
+  /* 宽度（spec §3.2 的表）：默认 = 面板的 30%，夹在 360–560，并给主区域留 820；放大 = 56%，上限是面板宽 − 440；可拖 360 到面板宽 − 440 */
+  const dock = (w, prefs) => (asLayoutOf && asLayoutOf(w, prefs || {}, true)) || {};
+  const table = [1180, 1440, 1950].map((w) => [dock(w).width, dock(w, { asWide: true }).width, dock(w).min, dock(w).max]);
+  ok('asLayoutOf：1180 / 1440 / 1950 的默认、放大、下限、上限',
+    JSON.stringify(table) === JSON.stringify([[360, 661, 360, 740], [432, 806, 360, 1000], [560, 1092, 360, 1510]]), JSON.stringify(table));
+  const more = [dock(1200).width, dock(1300).width, dock(1600).width, dock(1866).width, dock(1867).width, dock(3000).width];
+  ok('asLayoutOf 默认宽度：1200 → 360，1300 → 390，1600 → 480，1866 → 560，再宽都是 560',
+    JSON.stringify(more) === JSON.stringify([360, 390, 480, 560, 560, 560]), JSON.stringify(more));
+  const dragged = [dock(1440, { asWidth: 500 }).width, dock(1440, { asWidth: 5000 }).width, dock(1440, { asWidth: 100 }).width,
+    dock(1440, { asWidth: 500, asWide: true }).width, dock(1180, { asWidth: 900 }).width];
+  ok('asLayoutOf：拖出来的宽度原样用，超出范围时夹回 360 和面板宽 − 440 之间；放大时不看拖出来的宽度',
+    JSON.stringify(dragged) === JSON.stringify([500, 1000, 360, 806, 740]), JSON.stringify(dragged));
+  const junk = [dock(1440, { asWidth: NaN }).width, dock(1440, { asWidth: '500' }).width, dock(1440, { asWidth: -1 }).width, dock(1440, null).width, dock(1440, { asWide: 'yes' }).width];
+  ok('asLayoutOf：宽度不是正数、偏好是 null、放大不是 true 时都按默认', junk.every((w) => w === 432), JSON.stringify(junk));
+  const flags = [dock(1440).wide, dock(1440, { asWide: true }).wide, dock(1440, { asWide: true }).docked, asLayoutOf ? asLayoutOf(900, { asWide: true }, true).wide : null];
+  ok('asLayoutOf().wide：放大且并排时才是 true（浮出时没有放大）', JSON.stringify(flags) === JSON.stringify([false, true, true, false]), JSON.stringify(flags));
+  const mains = [dock(1440).mainTier, dock(1440, { asWidth: 720 }).mainTier, dock(1440, { asWidth: 721 }).mainTier, dock(1440, { asWide: true }).mainTier,
+    dock(1950, { asWide: true }).mainTier, dock(1950, { asWidth: 760 }).mainTier, dock(1300, { asWidth: 700 }).mainTier];
+  ok('asLayoutOf().mainTier：主区域不足 720 是 narrow（1440 拖到 721、1440 放大、1300 拖到 700），不足 1180 是 mid，1950 − 760 = 1190 是 wide',
+    JSON.stringify(mains) === JSON.stringify(['mid', 'mid', 'narrow', 'narrow', 'mid', 'wide', 'narrow']), JSON.stringify(mains));
+  const closed = asLayoutOf ? asLayoutOf(1440, { asWide: true, asWidth: 900 }, false) : {};
+  ok('asLayoutOf：面板关着时不并排、不算放大，主区域就是整块面板', JSON.stringify([closed.docked, closed.wide, closed.mainTier]) === JSON.stringify([false, false, 'wide']), JSON.stringify(closed));
+  ok('10-base.css：并排时第二列的宽度取 --zp-as-w（没有这个变量时 360px）',
+    /\[data-w="wide"\]\[data-panel="open"\] \.zp-shell \{ grid-template-columns: minmax\(0, 1fr\) var\(--zp-as-w, 360px\) \}/.test(cssOf('10-base.css')));
+  ok('80-assistant.css：中档浮出的紫微师宽 480px，窄档铺满',
+    /\.zp-root:not\(\[data-w="wide"\]\) \.zp-assistant \{[^}]*width: min\(480px, 100%\)/.test(cssOf('80-assistant.css')) &&
+    /\.zp-root\[data-w="narrow"\] \.zp-assistant \{ width: 100% \}/.test(cssOf('80-assistant.css')));
   const mainOnly = ['70-chart.css', '86-reportview.css'].filter((n) => /\[data-w[=\]]/.test(cssOf(n)));
   ok('70-chart.css、86-reportview.css 里没有按 data-w 写的规则', !!cssOf('70-chart.css') && mainOnly.length === 0, mainOnly.join(', '));
   const headByW = cssOf('10-base.css').split('}').filter((r) => /\[data-w=/.test(r) && /\.zp-(head|crumb)\b/.test(r)).map((r) => r.trim().split('{')[0].trim());

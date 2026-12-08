@@ -155,9 +155,24 @@ export default async function assistantChecks(t) {
       ['aside', 'ASSISTANT', undefined, undefined, 0]);
     eq('打开面板不发请求', pipe.calls.length - before, 0);
     eq('宽档、面板并排（1300 宽）：data-w 还是 wide，主区域是 mid', [rootAttr('data-w'), rootAttr('data-main')], ['wide', 'mid']);
+    const asVar = () => { const st = rootAttr('style'); return st ? st['--zp-as-w'] : undefined; };
+    eq('并排：根节点的 --zp-as-w 是默认宽度（1300 的 30% = 390px）', asVar(), '390px');
+    const panes = () => findByClass(tree(), 'zp-panes').length;
+    eq('主区域是 mid：命盘页两栏，没有三张卡的页签', panes(), 0);
+    store.setPref('asWidth', 700); rt.flush();
+    eq('拖到 700：--zp-as-w 跟着变，主区域 600 → data-main=narrow，data-w 不变', [asVar(), rootAttr('data-main'), rootAttr('data-w')], ['700px', 'narrow', 'wide']);
+    eq('主区域是 narrow：命盘页出现三张卡的页签（盘在上、卡在下的排法）', panes(), 1);
+    ok('紫微师还是并排的（没有遮罩、不是对话框）', findByClass(tree(), 'zp-as-mask').length === 0 && attr(panel(), 'role') === undefined);
+    store.setPref('asWidth', 5000); rt.flush();
+    eq('存的宽度比能用的大：夹到面板宽 − 440，偏好里的值不改写', [asVar(), store.getState().prefs.asWidth], ['860px', 5000]);
+    store.setPref('asWidth', null); store.setPref('asWide', true); rt.flush();
+    eq('放大：1300 的 56% = 728px，主区域 572 → narrow', [asVar(), rootAttr('data-main')], ['728px', 'narrow']);
+    store.setPref('asWide', false); rt.flush();
+    eq('还原：回到默认宽度', [asVar(), rootAttr('data-main'), panes()], ['390px', 'mid', 0]);
     ok('打开面板：焦点在输入框', !!ta() && rt.doc.activeElement === ta().node);
     rt.click(byLabel(panel(), ZH.close));
     eq('点「关闭」：面板关上、aside 不在了', [store.getState().session.panelOpen, panel()], [false, null]);
+    eq('面板关上：根节点不带 --zp-as-w，主区域回到 wide', [rootAttr('style'), rootAttr('data-main')], [undefined, 'wide']);
     eq('开、关都不发请求', pipe.calls.length - before, 0);
     rt.unmount();
   });
@@ -173,6 +188,10 @@ export default async function assistantChecks(t) {
         [1, 'dialog', 'true', ZH.title, 'ASSISTANT']);
       eq(`${tier}：打开不发请求`, pipe.calls.length - before, 0);
       eq(`${tier}：浮出不占列，data-main 等于 data-w`, attr(one(tree(), 'zp-root'), 'data-main'), attr(one(tree(), 'zp-root'), 'data-w'));
+      store.setPref('asWide', true); store.setPref('asWidth', 700); rt.flush();
+      eq(`${tier}：浮出时宽度偏好不起作用（根节点不带 --zp-as-w，主区域档位不变）`,
+        [attr(one(tree(), 'zp-root'), 'style'), attr(one(tree(), 'zp-root'), 'data-main') === attr(one(tree(), 'zp-root'), 'data-w')], [undefined, true]);
+      store.setPref('asWide', false); store.setPref('asWidth', null); rt.flush();
       ok(`${tier}：焦点进了面板`, a.node.contains(rt.doc.activeElement));
       const list = win.ZWUi.parts.focusablesIn(a.node);
       list[list.length - 1].focus();

@@ -29,7 +29,8 @@
 .zp-root [hidden] { display: none !important }
 
 /* 外壳：在文档流里、相对定位，所以根节点的 darwin padding-top 对它生效；浮层都在它里面绝对定位。
-   宽档下紫微师打开时是第二列；中、窄档下它浮在上面（80-assistant.css）。 */
+   宽档下紫微师打开时是第二列，宽度是根节点上的 --zp-as-w（asLayoutOf 算的，可拖、可放大）；中、窄档下它浮在上面（80-assistant.css）。
+   这一列的宽度不加过渡：拖动时每一帧都在变，盘面要跟手。 */
 .zp-shell {
   position: relative;
   display: grid;
@@ -37,7 +38,7 @@
   height: 100%;
   min-height: 0;
 }
-.zp-root[data-w="wide"][data-panel="open"] .zp-shell { grid-template-columns: minmax(0, 1fr) 360px }
+.zp-root[data-w="wide"][data-panel="open"] .zp-shell { grid-template-columns: minmax(0, 1fr) var(--zp-as-w, 360px) }
 .zp-main {
   position: relative;
   grid-column: 1;

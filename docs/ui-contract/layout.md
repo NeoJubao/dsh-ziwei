@@ -110,7 +110,12 @@
 | `PAD_NARROW` | 24 | 窄档横向内边距合计（12 × 2） |
 | `BOARD_MIN` | 420 | 两栏布局下盘面的最小宽 |
 | `BOARD_COMFORT` | 520 | 紫微师并排时留给盘面的最小宽 |
-| `ASSISTANT_W` | 360 | 紫微师面板宽 |
+| `ASSISTANT_W` | 360 | 紫微师并排时的最小宽，也是面板 1180 宽时的宽度 |
+| `ASSISTANT_DEF` | 30%，上限 560 | 紫微师并排时的默认宽：`clamp(360, 30% × panelW, 560)`，再不超过 `panelW − MAIN_COMFORT` |
+| `ASSISTANT_WIDE` | 56% | 放大时的宽：`clamp(360, 56% × panelW, panelW − MAIN_MIN)` |
+| `ASSISTANT_FLOAT_W` | 480 | 中档浮出时的宽（`min(480px, 100%)`）；窄档铺满 |
+| `MAIN_COMFORT` | 820 | 默认宽度给主区域留的：= `SIDE_MIN + GUTTER + BOARD_COMFORT + PAGE_PAD_X` = 244 + 16 + 520 + 40 |
+| `MAIN_MIN` | 440 | 拖动和放大时主区域的下限（这时主区域是窄档排法） |
 | `SHEET_W` | 420 | 生辰表单 / 全部命盘浮层宽（`min(420px, 100%)`） |
 | `MODAL_W` | 520 | 设置弹层宽（`min(520px, 100%)`） |
 | `DOC_MAX` | 700 | 报告正文最大行宽 |
@@ -123,12 +128,13 @@
 |---|---|---|
 | `narrow` | `panelW < MID` | 单栏；盘面在上，`PANES` + 一张卡在下；顶栏在命盘页是两行；紫微师铺满 |
 | `mid` | `MID ≤ panelW < WIDE` | 两栏（左栏 + 盘面）；紫微师浮在右侧 |
-| `wide` | `panelW ≥ WIDE` | 两栏；紫微师打开时并排，成为第三栏 |
+| `wide` | `panelW ≥ WIDE` | 两栏；紫微师打开时并排，成为第三栏。它的宽度可调（§4.1 的 `ASSISTANT_*`），主区域因此不足 `MID` 时按 `narrow` 排 |
 
 - 代码里的判定只有一处（`src/ui/20-util.js` 的 `tierOf`），写成 `panelW >= 1180`、`panelW >= 720` 两个字面量；体检 C13 核对它们等于上表的公式。
 - 根节点上有两个档位属性（ADR-0006）：
   - `data-w` = `tierOf(panelW)`，整块面板的档位。紫微师并排还是浮出、首页、浮层的排法看它。
   - `data-main` = 主区域（`.zp-main`：顶栏、命盘页、报告页）的档位。紫微师并排时是 `tierOf(panelW − 紫微师宽)`，其余时候等于 `data-w`。上表里「单栏 / 两栏」「顶栏两行」这些主区域的排法看它。
+  - 紫微师并排时的宽度写在根节点的 CSS 变量 `--zp-as-w` 上，外壳网格的第二列读它；这一列的宽度不加过渡。用户拖出来的宽度和「放大」记在本机（`ziwei-pro.aswidth`、`ziwei-pro.aswide`）。
   - 算法只有一处：`src/ui/20-util.js` 的 `asLayoutOf`。样式里 `70-chart.css`、`86-reportview.css` 和顶栏的规则只写 `[data-main=…]`，`80-assistant.css`、`60-home.css`、`50-parts.css` 只写 `[data-w=…]`。
 - 盘面在可用区域内按宽高比伸缩：中、宽档 1.05–1.62，窄档 0.74–0.92；宫格里的字用容器查询单位随盘面缩放。
 

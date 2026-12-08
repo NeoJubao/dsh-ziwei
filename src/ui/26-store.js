@@ -13,7 +13,8 @@
  *
  * ---------------- 状态（getState() 返回当前快照；每次变化换一个新对象，没变化不换） ----------------
  *   library   命盘库 [{ id, name, input, openedAt? }]（新→旧）
- *   prefs     { autoOpen, showAdj, sky, theme: 'dark' | 'light' | 'auto', model: { provider, model } | null（null = 跟随 DSH 默认） }
+ *   prefs     { autoOpen, showAdj, sky, theme: 'dark' | 'light' | 'auto', model: { provider, model } | null（null = 跟随 DSH 默认），
+ *               asWidth: 紫微师并排时拖出来的宽度 | null（自动）, asWide: 紫微师是否放大 }
  *   models    { status: 'idle'|'loading'|'ready'|'error', providers: [{ id, name, models: [{ id, name }] }], def: { provider, model }|null, error }
  *   session   { view: 'home'|'chart', chartId, tab: 'natal'|'decadal'|'yearly'|'monthly'|'daily', stage: 'board'|'report',
  *               when: { y, m, d }, sel: 0–11, pat, pane: 'scope'|'pats'|'detail', panelOpen, focusId, introPlayed,
@@ -39,7 +40,7 @@
  * ---------------- 命盘库 ----------------
  *   addChart(input, name) → entry | null        renameChart(id, name) → entry | null
  *   updateChartInput(id, input) → entry | null  removeChart(id) → boolean（提示里可撤销）
- *   openSample(opts?) → boolean                 setPref('autoOpen'|'showAdj'|'sky', bool)；setPref('theme', 'dark'|'light'|'auto')
+ *   openSample(opts?) → boolean                 setPref('autoOpen'|'showAdj'|'sky'|'asWide', bool)；setPref('theme', 'dark'|'light'|'auto')；setPref('asWidth', 正数 | null)
  *   clearLocalRecords() → boolean（有任务在跑时不清，返回 false）
  * ---------------- 导航（都不发请求） ----------------
  *   openChart(id, { tab, when, panel }?) → boolean   goHome()   setTab(tab)（'report' 等于 setStage('report')）
@@ -207,7 +208,8 @@ function createStore(deps) {
 
   let state = {
     library: api.library.list(),
-    prefs: { autoOpen: api.prefs.autoOpen(), showAdj: api.prefs.showAdj(), sky: api.prefs.sky(), theme: api.prefs.theme(), model: api.prefs.model() },
+    prefs: { autoOpen: api.prefs.autoOpen(), showAdj: api.prefs.showAdj(), sky: api.prefs.sky(), theme: api.prefs.theme(), model: api.prefs.model(),
+      asWidth: api.prefs.asWidth(), asWide: api.prefs.asWide() },
     models: { status: 'idle', providers: [], def: null, error: '' },
     session: {
       view: 'home', chartId: null, tab: 'natal', stage: 'board', when: todayOf(), sel: 0, pat: 0, pane: 'scope',
@@ -488,10 +490,13 @@ function createStore(deps) {
     return true;
   }
   function setPref(name, value) {
-    const setters = { autoOpen: api.prefs.setAutoOpen, showAdj: api.prefs.setShowAdj, sky: api.prefs.setSky, theme: api.prefs.setTheme };
+    const setters = {
+      autoOpen: api.prefs.setAutoOpen, showAdj: api.prefs.setShowAdj, sky: api.prefs.setSky, theme: api.prefs.setTheme,
+      asWidth: api.prefs.setAsWidth, asWide: api.prefs.setAsWide
+    };
     if (!setters[name]) return false;
-    /* 外观是三选一的字符串，其余是开关 */
-    const v = name === 'theme' ? themePrefOf(value) : !!value;
+    /* 外观是三选一的字符串，紫微师宽度是正整数或 null，其余是开关 */
+    const v = name === 'theme' ? themePrefOf(value) : name === 'asWidth' ? asWidthPrefOf(value) : !!value;
     setters[name](v);
     if (state.prefs[name] !== v) commit(Object.assign({}, state, { prefs: Object.assign({}, state.prefs, storeWithKey({}, name, v)) }));
     return true;

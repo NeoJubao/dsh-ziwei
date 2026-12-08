@@ -278,7 +278,8 @@ export default async function store(t) {
     const s0 = st.getState();
     eq('初始 session', [s0.session.view, s0.session.chartId, s0.session.tab, s0.session.stage, s0.session.when, s0.session.panelOpen, s0.session.quote, s0.session.toast],
       ['home', null, 'natal', 'board', TODAY, false, null, null]);
-    eq('初始 library 为空，prefs 是默认值（外观默认深色）', [s0.library, s0.prefs], [[], { autoOpen: false, showAdj: false, sky: true, theme: 'dark', model: null }]);
+    eq('初始 library 为空，prefs 是默认值（外观默认深色；紫微师宽度自动、没放大）', [s0.library, s0.prefs],
+      [[], { autoOpen: false, showAdj: false, sky: true, theme: 'dark', model: null, asWidth: null, asWide: false }]);
     eq('todayOf() 来自注入的 now()', st.todayOf(), TODAY);
     const log = [];
     let first = true;
@@ -298,6 +299,21 @@ export default async function store(t) {
     ok('没有变化时快照不换（setPane 同值）', st.getState() === snapA);
     st.setPref('showAdj', true);
     eq('setPref 写进 prefs 和 storage', [st.getState().prefs.showAdj, storage.getItem('ziwei-pro.showadj')], [true, '1']);
+    /* 2026-12-08（spec 2026-12-08_novice-feedback §3.2）：紫微师面板宽度的两个偏好 */
+    eq('初始：prefs.asWidth 是 null（自动），prefs.asWide 是 false', [st.getState().prefs.asWidth, st.getState().prefs.asWide], [null, false]);
+    eq('setPref(asWidth, 520)：写进 prefs 和 storage', [st.setPref('asWidth', 520), st.getState().prefs.asWidth, storage.getItem('ziwei-pro.aswidth')], [true, 520, '520']);
+    const snapW = st.getState();
+    st.setPref('asWidth', 520);
+    ok('setPref(asWidth) 同值：快照不换', st.getState() === snapW);
+    eq('setPref(asWide, true)', [st.setPref('asWide', true), st.getState().prefs.asWide, storage.getItem('ziwei-pro.aswide')], [true, true, '1']);
+    eq('setPref(asWidth, null)：回到自动，键删掉；asWide 不受影响', [st.setPref('asWidth', null), st.getState().prefs.asWidth, storage.getItem('ziwei-pro.aswidth'), st.getState().prefs.asWide], [true, null, null, true]);
+    eq('setPref(asWidth, 不是正数)：按 null', [st.setPref('asWidth', -4), st.getState().prefs.asWidth], [true, null]);
+    {
+      const s2 = memoryStorage();
+      s2.setItem('ziwei-pro.aswidth', '640'); s2.setItem('ziwei-pro.aswide', '1');
+      const st2 = mk({ storage: s2 }).st;
+      eq('本机记录里有宽度和放大：启动时读进 prefs', [st2.getState().prefs.asWidth, st2.getState().prefs.asWide], [640, true]);
+    }
   }
 
   section('v6 store：命盘库与导航');

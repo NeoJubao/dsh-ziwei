@@ -636,6 +636,39 @@ export default async function storageChecks(t) {
       s2.setItem('ziwei-pro.theme', 'LIGHT'); const d = api2.prefs.theme();
       return [first === 'dark' && a === 'light,light' && b === 'auto,auto' && c === 'dark,dark' && d === 'dark', `${first} | ${a} | ${b} | ${c} | ${d}`];
     });
+    /* 2026-12-08（spec 2026-12-08_novice-feedback §3.2）：紫微师面板的宽度。没有键 = 随面板自动 */
+    check('偏好：紫微师宽度默认没有（自动），放大默认关', () => {
+      const s3 = memoryStorage();
+      const api3 = mk(s3);
+      return [api3.prefs.asWidth() === null && api3.prefs.asWide() === false, JSON.stringify([api3.prefs.asWidth(), api3.prefs.asWide()])];
+    });
+    check('偏好：紫微师宽度存成正整数；null 把键删掉；放大存 1、还原删键', () => {
+      const s3 = memoryStorage();
+      const api3 = mk(s3);
+      api3.prefs.setAsWidth(500.6); const a = [s3.getItem('ziwei-pro.aswidth'), api3.prefs.asWidth()];
+      api3.prefs.setAsWidth(null); const b = [s3.getItem('ziwei-pro.aswidth'), api3.prefs.asWidth()];
+      api3.prefs.setAsWide(true); const c = [s3.getItem('ziwei-pro.aswide'), api3.prefs.asWide()];
+      api3.prefs.setAsWide(false); const d = [s3.getItem('ziwei-pro.aswide'), api3.prefs.asWide()];
+      const got = JSON.stringify([a, b, c, d]);
+      return [got === JSON.stringify([['501', 501], [null, null], ['1', true], [null, false]]), got];
+    });
+    check('偏好：紫微师宽度读到不是正整数的值按没有；写 0、负数、NaN 等于删键', () => {
+      const s3 = memoryStorage();
+      const api3 = mk(s3);
+      const read = ['abc', '-5', '0', '', '12.5px', 'Infinity'].map((v) => { s3.setItem('ziwei-pro.aswidth', v); return api3.prefs.asWidth(); });
+      const wrote = [0, -3, NaN, 'x'].map((v) => { s3.setItem('ziwei-pro.aswidth', '400'); api3.prefs.setAsWidth(v); return s3.getItem('ziwei-pro.aswidth'); });
+      s3.setItem('ziwei-pro.aswide', 'true'); const wide = api3.prefs.asWide();
+      const got = JSON.stringify([read, wrote, wide]);
+      return [got === JSON.stringify([[null, null, null, null, null, null], [null, null, null, null], false]), got];
+    });
+    check('「清除本机记录」不动紫微师宽度（它和外观、模型一样是偏好）', () => {
+      const s3 = memoryStorage();
+      const api3 = mk(s3);
+      api3.prefs.setAsWidth(520); api3.prefs.setAsWide(true);
+      api3.clearLocalRecords();
+      const got = JSON.stringify([api3.prefs.asWidth(), api3.prefs.asWide()]);
+      return [got === '[520,true]', got];
+    });
     check('外观解析：dark / light 原样；auto 看宿主是不是深色', () => {
       const r = ui.resolveTheme;
       const got = [r('dark', false), r('light', true), r('auto', true), r('auto', false), r(undefined, false), r('x', true)].join(',');

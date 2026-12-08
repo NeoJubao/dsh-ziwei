@@ -55,9 +55,9 @@
 - [x] 预览壳里对一遍三档，应和改动前一样
 
 ### 任务 4：宽度变量、默认值、偏好（§3.2）
-- [ ] 断言：§3.2 表里的数；偏好读写和清除；`--zp-as-w` 在根节点上；并排时主区域不足 720 → `data-main="narrow"`、命盘页出现页签
-- [ ] `21-storage.js`、`26-store.js`、`20-util.js`、`90-app.js`、`css/10-base.css`、`css/80-assistant.css`（中档浮出宽度）
-- [ ] `layout.md` §4.1、§4.2
+- [x] 断言：§3.2 表里的数；偏好读写和清除；`--zp-as-w` 在根节点上；并排时主区域不足 720 → `data-main="narrow"`、命盘页出现页签
+- [x] `21-storage.js`、`26-store.js`、`20-util.js`、`90-app.js`、`css/10-base.css`、`css/80-assistant.css`（中档浮出宽度）
+- [x] `layout.md` §4.1、§4.2
 
 ### 任务 5：拖动条（§3.2）
 - [ ] 断言：`separator` 的属性；键盘 ← → Home End Enter；拖动只改变量、松手写偏好；拖动后放大取消

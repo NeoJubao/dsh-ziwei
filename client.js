@@ -3723,16 +3723,41 @@ function tierOf(panelW) {
 }
 ZWUI.tierOf = tierOf;
 
-/* 紫微师面板和主区域怎么分这块面板（ADR-0006）。纯函数。
+/* 紫微师面板和主区域怎么分这块面板（ADR-0006，数值见 layout.md §4.1）。纯函数。
+   asLayoutOf(panelW, prefs, open)   prefs = { asWidth: 拖出来的宽度 | null, asWide: 是否放大 }（store 的 prefs，可以是 null）
    docked    只有宽档且面板开着才并排（占一列）；其余时候它浮在上面，不占宽度
-   width     并排时紫微师的宽度（px）；不是宽档时是 0
-   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位 */
+   width     并排时紫微师的宽度（px）：放大 → 面板的 56%；拖过 → 拖出来的宽度（夹在 min 和 max 之间，不改写偏好）；
+             否则默认 = 面板的 30%，夹在 360–560，并给主区域留够两栏的 820
+   min / max 可拖的范围：360 到「面板宽 − 440」（主区域最窄 440，用窄档排法）
+   def       默认宽度（「恢复默认」之后的宽度）
+   wide      放大着（并排时才算）
+   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位
+   不是宽档时 width / min / max / def 都是 0（浮出的宽度由样式定） */
 const AS_W_MIN = 360;
+const AS_W_DEF_MAX = 560;
+const AS_W_DEF_RATIO = 0.30;
+const AS_W_WIDE_RATIO = 0.56;
+const AS_MAIN_COMFORT = 820;
+const AS_MAIN_MIN = 440;
+/* 存下来的宽度：正数才算数（取整），否则是 null = 自动 */
+function asWidthPrefOf(v) {
+  return typeof v === 'number' && isFinite(v) && Math.round(v) > 0 ? Math.round(v) : null;
+}
+ZWUI.asWidthPrefOf = asWidthPrefOf;
 function asLayoutOf(panelW, prefs, open) {
   const tier = tierOf(panelW);
-  const width = tier === 'wide' ? AS_W_MIN : 0;
-  const docked = tier === 'wide' && !!open;
-  return { docked: docked, width: width, mainTier: docked ? tierOf(panelW - width) : tier };
+  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, wide: false, mainTier: tier };
+  const p = prefs || {};
+  const within = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  const total = Math.round(panelW);
+  const min = AS_W_MIN;
+  const max = Math.max(min, total - AS_MAIN_MIN);
+  const def = Math.min(within(Math.round(total * AS_W_DEF_RATIO), min, AS_W_DEF_MAX), Math.max(min, total - AS_MAIN_COMFORT));
+  const own = asWidthPrefOf(p.asWidth);
+  const enlarged = p.asWide === true;
+  const width = enlarged ? within(Math.round(total * AS_W_WIDE_RATIO), min, max) : own === null ? def : within(own, min, max);
+  const docked = !!open;
+  return { docked: docked, width: width, min: min, max: max, def: def, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
 }
 ZWUI.asLayoutOf = asLayoutOf;
 
@@ -4058,6 +4083,8 @@ ZWUI.pickPoint = pickPoint;
  *   ziwei-pro.sky（新）      首页 3D 星图（'0' 关，其余开）
  *   ziwei-pro.theme（新）    外观：'dark'（默认）/ 'light' / 'auto'（跟随 DSH）；没有这个键或值不认识按 'dark'
  *   ziwei-pro.model（新）    紫微师用的模型 { provider, model }；没有这个键 = 跟随 DSH 的默认模型
+ *   ziwei-pro.aswidth（新）  紫微师并排时的宽度（用户拖出来的，正整数 px）；没有这个键 = 随面板宽度自动
+ *   ziwei-pro.aswide（新）   '1' = 紫微师放大着；没有这个键 = 没放大。这两个是偏好，「清除本机记录」不动
  *   ziwei-pro.v6（新）       '1' = 已做过一次性导入（上次命盘和解读记录进命盘库）
  * v5 的 ziwei-pro.studio / .rail / .focus 不读不写，也不删。
  * 所有读写都包在 try/catch 里：storage 拿不到、读写抛错（隐私模式、配额满、沙箱 iframe）时返回默认值，不外抛。 */
@@ -4492,7 +4519,19 @@ function createStorageApi(storage, opts) {
     setModel: function (v) {
       const m = modelPrefOf(v);
       if (m) set('ziwei-pro.model', JSON.stringify(m)); else remove('ziwei-pro.model');
-    }
+    },
+    /* 紫微师并排时的宽度：只认正整数；null = 随面板自动（这时不留这个键）。读到的值超出当前可拖的范围由 asLayoutOf 夹 */
+    asWidth: function () {
+      const v = get('ziwei-pro.aswidth');
+      return typeof v === 'string' && /^[1-9][0-9]*$/.test(v) ? Number(v) : null;
+    },
+    setAsWidth: function (v) {
+      const n = asWidthPrefOf(v);
+      if (n === null) remove('ziwei-pro.aswidth'); else set('ziwei-pro.aswidth', String(n));
+    },
+    /* 紫微师放大着：只有 '1' 是；还原时不留这个键 */
+    asWide: function () { return get('ziwei-pro.aswide') === '1'; },
+    setAsWide: function (v) { if (v) set('ziwei-pro.aswide', '1'); else remove('ziwei-pro.aswide'); }
   };
 
   /* 旧版曾在 localStorage 明文保存 DeepSeek API Key（已无消费方），启动时清掉残留 */
@@ -5639,7 +5678,8 @@ ZWUI.linePoints = linePoints;
  *
  * ---------------- 状态（getState() 返回当前快照；每次变化换一个新对象，没变化不换） ----------------
  *   library   命盘库 [{ id, name, input, openedAt? }]（新→旧）
- *   prefs     { autoOpen, showAdj, sky, theme: 'dark' | 'light' | 'auto', model: { provider, model } | null（null = 跟随 DSH 默认） }
+ *   prefs     { autoOpen, showAdj, sky, theme: 'dark' | 'light' | 'auto', model: { provider, model } | null（null = 跟随 DSH 默认），
+ *               asWidth: 紫微师并排时拖出来的宽度 | null（自动）, asWide: 紫微师是否放大 }
  *   models    { status: 'idle'|'loading'|'ready'|'error', providers: [{ id, name, models: [{ id, name }] }], def: { provider, model }|null, error }
  *   session   { view: 'home'|'chart', chartId, tab: 'natal'|'decadal'|'yearly'|'monthly'|'daily', stage: 'board'|'report',
  *               when: { y, m, d }, sel: 0–11, pat, pane: 'scope'|'pats'|'detail', panelOpen, focusId, introPlayed,
@@ -5665,7 +5705,7 @@ ZWUI.linePoints = linePoints;
  * ---------------- 命盘库 ----------------
  *   addChart(input, name) → entry | null        renameChart(id, name) → entry | null
  *   updateChartInput(id, input) → entry | null  removeChart(id) → boolean（提示里可撤销）
- *   openSample(opts?) → boolean                 setPref('autoOpen'|'showAdj'|'sky', bool)；setPref('theme', 'dark'|'light'|'auto')
+ *   openSample(opts?) → boolean                 setPref('autoOpen'|'showAdj'|'sky'|'asWide', bool)；setPref('theme', 'dark'|'light'|'auto')；setPref('asWidth', 正数 | null)
  *   clearLocalRecords() → boolean（有任务在跑时不清，返回 false）
  * ---------------- 导航（都不发请求） ----------------
  *   openChart(id, { tab, when, panel }?) → boolean   goHome()   setTab(tab)（'report' 等于 setStage('report')）
@@ -5833,7 +5873,8 @@ function createStore(deps) {
 
   let state = {
     library: api.library.list(),
-    prefs: { autoOpen: api.prefs.autoOpen(), showAdj: api.prefs.showAdj(), sky: api.prefs.sky(), theme: api.prefs.theme(), model: api.prefs.model() },
+    prefs: { autoOpen: api.prefs.autoOpen(), showAdj: api.prefs.showAdj(), sky: api.prefs.sky(), theme: api.prefs.theme(), model: api.prefs.model(),
+      asWidth: api.prefs.asWidth(), asWide: api.prefs.asWide() },
     models: { status: 'idle', providers: [], def: null, error: '' },
     session: {
       view: 'home', chartId: null, tab: 'natal', stage: 'board', when: todayOf(), sel: 0, pat: 0, pane: 'scope',
@@ -6114,10 +6155,13 @@ function createStore(deps) {
     return true;
   }
   function setPref(name, value) {
-    const setters = { autoOpen: api.prefs.setAutoOpen, showAdj: api.prefs.setShowAdj, sky: api.prefs.setSky, theme: api.prefs.setTheme };
+    const setters = {
+      autoOpen: api.prefs.setAutoOpen, showAdj: api.prefs.setShowAdj, sky: api.prefs.setSky, theme: api.prefs.setTheme,
+      asWidth: api.prefs.setAsWidth, asWide: api.prefs.setAsWide
+    };
     if (!setters[name]) return false;
-    /* 外观是三选一的字符串，其余是开关 */
-    const v = name === 'theme' ? themePrefOf(value) : !!value;
+    /* 外观是三选一的字符串，紫微师宽度是正整数或 null，其余是开关 */
+    const v = name === 'theme' ? themePrefOf(value) : name === 'asWidth' ? asWidthPrefOf(value) : !!value;
     setters[name](v);
     if (state.prefs[name] !== v) commit(Object.assign({}, state, { prefs: Object.assign({}, state.prefs, storeWithKey({}, name, v)) }));
     return true;
@@ -7716,7 +7760,8 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
 .zp-root [hidden] { display: none !important }
 
 /* 外壳：在文档流里、相对定位，所以根节点的 darwin padding-top 对它生效；浮层都在它里面绝对定位。
-   宽档下紫微师打开时是第二列；中、窄档下它浮在上面（80-assistant.css）。 */
+   宽档下紫微师打开时是第二列，宽度是根节点上的 --zp-as-w（asLayoutOf 算的，可拖、可放大）；中、窄档下它浮在上面（80-assistant.css）。
+   这一列的宽度不加过渡：拖动时每一帧都在变，盘面要跟手。 */
 .zp-shell {
   position: relative;
   display: grid;
@@ -7724,7 +7769,7 @@ html[data-platform="darwin"] .zp-root .zp-overlay-center {
   height: 100%;
   min-height: 0;
 }
-.zp-root[data-w="wide"][data-panel="open"] .zp-shell { grid-template-columns: minmax(0, 1fr) 360px }
+.zp-root[data-w="wide"][data-panel="open"] .zp-shell { grid-template-columns: minmax(0, 1fr) var(--zp-as-w, 360px) }
 .zp-main {
   position: relative;
   grid-column: 1;
@@ -9603,7 +9648,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   right: 0;
   bottom: 0;
   z-index: 60;
-  width: min(360px, 100%);
+  width: min(480px, 100%);
   box-shadow: -24px 0 48px -32px rgba(0, 0, 0, .45);
   animation: zp-slide-in 180ms cubic-bezier(.22, .61, .36, 1) both;
 }
@@ -14601,6 +14646,7 @@ ZWUI.rvUnwritten = rvUnwritten;
  * ProApp 渲染的外壳（结构见 css/10-base.css 开头）：
  *   div.zp-root[data-w][data-main][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
  *                                            data-main 是主区域的档位（asLayoutOf：紫微师并排时主区域比面板窄）；
+ *                                            并排时根节点还带 --zp-as-w（紫微师那一列的宽度，随面板宽度和用户的偏好变）；
  *                                            data-theme 是 dark / light（偏好 prefs.theme，auto 时跟宿主）
  *     div.zp-shell
  *       div.zp-main
@@ -14635,7 +14681,8 @@ function shellOf(s) {
   const ss = s.session;
   return {
     view: ss.view, stage: ss.stage, panel: !!ss.panelOpen, chartId: ss.chartId,
-    sheet: ss.sheet || null, modal: ss.modal || null, themePref: s.prefs.theme
+    sheet: ss.sheet || null, modal: ss.modal || null, themePref: s.prefs.theme,
+    asWidth: s.prefs.asWidth, asWide: s.prefs.asWide
   };
 }
 
@@ -14810,10 +14857,12 @@ function ProApp(props) {
 
   const viewProps = { tier: tier, theme: theme };
   const inChart = app.view === 'chart';
-  const lay = asLayoutOf(panelW, null, inChart && app.panel);
+  const lay = asLayoutOf(panelW, app, inChart && app.panel);
   const mainProps = { tier: lay.mainTier, theme: theme };
   return h('div', {
     className: 'zp-root', ref: rootRef, onKeyDown: onKeyDown,
+    /* 并排时紫微师那一列的宽度（10-base.css 的外壳网格读它）；不并排时不设，浮出的宽度由样式定 */
+    style: lay.docked ? { '--zp-as-w': lay.width + 'px' } : undefined,
     'data-w': tier, 'data-main': lay.mainTier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
   },
   h('div', { className: 'zp-shell' },

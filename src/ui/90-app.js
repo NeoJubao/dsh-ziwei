@@ -4,6 +4,7 @@
  * ProApp 渲染的外壳（结构见 css/10-base.css 开头）：
  *   div.zp-root[data-w][data-main][data-theme][data-view][data-stage][data-panel]   data-w 在 layout effect 里按面板实测宽度定；
  *                                            data-main 是主区域的档位（asLayoutOf：紫微师并排时主区域比面板窄）；
+ *                                            并排时根节点还带 --zp-as-w（紫微师那一列的宽度，随面板宽度和用户的偏好变）；
  *                                            data-theme 是 dark / light（偏好 prefs.theme，auto 时跟宿主）
  *     div.zp-shell
  *       div.zp-main
@@ -38,7 +39,8 @@ function shellOf(s) {
   const ss = s.session;
   return {
     view: ss.view, stage: ss.stage, panel: !!ss.panelOpen, chartId: ss.chartId,
-    sheet: ss.sheet || null, modal: ss.modal || null, themePref: s.prefs.theme
+    sheet: ss.sheet || null, modal: ss.modal || null, themePref: s.prefs.theme,
+    asWidth: s.prefs.asWidth, asWide: s.prefs.asWide
   };
 }
 
@@ -213,10 +215,12 @@ function ProApp(props) {
 
   const viewProps = { tier: tier, theme: theme };
   const inChart = app.view === 'chart';
-  const lay = asLayoutOf(panelW, null, inChart && app.panel);
+  const lay = asLayoutOf(panelW, app, inChart && app.panel);
   const mainProps = { tier: lay.mainTier, theme: theme };
   return h('div', {
     className: 'zp-root', ref: rootRef, onKeyDown: onKeyDown,
+    /* 并排时紫微师那一列的宽度（10-base.css 的外壳网格读它）；不并排时不设，浮出的宽度由样式定 */
+    style: lay.docked ? { '--zp-as-w': lay.width + 'px' } : undefined,
     'data-w': tier, 'data-main': lay.mainTier, 'data-theme': theme, 'data-view': app.view, 'data-stage': app.stage, 'data-panel': app.panel ? 'open' : 'closed'
   },
   h('div', { className: 'zp-shell' },

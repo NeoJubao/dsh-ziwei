@@ -13,16 +13,41 @@ function tierOf(panelW) {
 }
 ZWUI.tierOf = tierOf;
 
-/* 紫微师面板和主区域怎么分这块面板（ADR-0006）。纯函数。
+/* 紫微师面板和主区域怎么分这块面板（ADR-0006，数值见 layout.md §4.1）。纯函数。
+   asLayoutOf(panelW, prefs, open)   prefs = { asWidth: 拖出来的宽度 | null, asWide: 是否放大 }（store 的 prefs，可以是 null）
    docked    只有宽档且面板开着才并排（占一列）；其余时候它浮在上面，不占宽度
-   width     并排时紫微师的宽度（px）；不是宽档时是 0
-   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位 */
+   width     并排时紫微师的宽度（px）：放大 → 面板的 56%；拖过 → 拖出来的宽度（夹在 min 和 max 之间，不改写偏好）；
+             否则默认 = 面板的 30%，夹在 360–560，并给主区域留够两栏的 820
+   min / max 可拖的范围：360 到「面板宽 − 440」（主区域最窄 440，用窄档排法）
+   def       默认宽度（「恢复默认」之后的宽度）
+   wide      放大着（并排时才算）
+   mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位
+   不是宽档时 width / min / max / def 都是 0（浮出的宽度由样式定） */
 const AS_W_MIN = 360;
+const AS_W_DEF_MAX = 560;
+const AS_W_DEF_RATIO = 0.30;
+const AS_W_WIDE_RATIO = 0.56;
+const AS_MAIN_COMFORT = 820;
+const AS_MAIN_MIN = 440;
+/* 存下来的宽度：正数才算数（取整），否则是 null = 自动 */
+function asWidthPrefOf(v) {
+  return typeof v === 'number' && isFinite(v) && Math.round(v) > 0 ? Math.round(v) : null;
+}
+ZWUI.asWidthPrefOf = asWidthPrefOf;
 function asLayoutOf(panelW, prefs, open) {
   const tier = tierOf(panelW);
-  const width = tier === 'wide' ? AS_W_MIN : 0;
-  const docked = tier === 'wide' && !!open;
-  return { docked: docked, width: width, mainTier: docked ? tierOf(panelW - width) : tier };
+  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, wide: false, mainTier: tier };
+  const p = prefs || {};
+  const within = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  const total = Math.round(panelW);
+  const min = AS_W_MIN;
+  const max = Math.max(min, total - AS_MAIN_MIN);
+  const def = Math.min(within(Math.round(total * AS_W_DEF_RATIO), min, AS_W_DEF_MAX), Math.max(min, total - AS_MAIN_COMFORT));
+  const own = asWidthPrefOf(p.asWidth);
+  const enlarged = p.asWide === true;
+  const width = enlarged ? within(Math.round(total * AS_W_WIDE_RATIO), min, max) : own === null ? def : within(own, min, max);
+  const docked = !!open;
+  return { docked: docked, width: width, min: min, max: max, def: def, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
 }
 ZWUI.asLayoutOf = asLayoutOf;
 
