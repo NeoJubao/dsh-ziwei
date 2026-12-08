@@ -11,7 +11,7 @@
  *   - 错误条：可接着写的给「接着写」，其余给「重试」（重试不重复用户气泡）
  *   - 时间卡提问带定位、气泡只显示看得见的那句；自己打的问题不带定位；「问这一宫」带 palaceQuoteText
  *   - 报告引用截到 600 字、发出后清掉；引用条可以取消
- *   - 新对话可撤销；在新会话里继续的请求字段和 v5 一样
+ *   - 新对话可撤销；头部不再有「在新会话里继续」（spec 2026-12-08_novice-feedback §3.1）
  *   - 草稿按盘放在 store 里：关面板再开、面板卸载再挂载都还在，不写进存储；Enter 发送、Shift+Enter 换行、组字时不发
  *   - 离底部 48px 以内才跟随
  *   - 流式代价：前面的消息的 __html 对象不变；头部、上下文行、输入框、速览不跟着增量重渲染
@@ -198,8 +198,8 @@ export default async function assistantChecks(t) {
     eq('头部：header.zp-as-head > b「紫微师」、small 上下文（盘名 · 五行局 · 选中的宫）',
       [head && head.type, text(find(head, (n) => n.type === 'b')[0]), text(find(head, (n) => n.type === 'small')[0])],
       ['header', ZH.title, ZH.context]);
-    eq('头部动作：没有对话时没有「新对话」；有「在新会话里继续」和「关闭」',
-      buttons(one(head, 'zp-as-actions')).map(labelOf), [ZH.handoff, ZH.close]);
+    eq('头部动作：没有对话时只有「关闭」（没有「新对话」，也不再有「在新会话里继续」）',
+      buttons(one(head, 'zp-as-actions')).map(labelOf), [ZH.close]);
     const lg = log();
     eq('对话区：div.zp-chat-thread[role=log][aria-live=polite][aria-busy=false]',
       [lg && lg.type, attr(lg, 'role'), attr(lg, 'aria-live'), attr(lg, 'aria-busy')], ['div', 'log', 'polite', 'false']);
@@ -258,7 +258,6 @@ export default async function assistantChecks(t) {
       [findByClass(typing(), 'zp-pulse').length, text(typing()), attr(log(), 'aria-busy')], [1, ZH.writing, 'true']);
     eq('生成中：发送键换成停止键 button.zp-send.zp-stop（aria-label 停止）',
       [classesOf(sendBtn()), attr(sendBtn(), 'aria-label'), !!attr(sendBtn(), 'disabled')], [['zp-send', 'zp-stop'], ZH.stop, false]);
-    eq('生成中：「在新会话里继续」禁用', !!attr(byLabel(panel(), ZH.handoff), 'disabled'), true);
     p.send('thinking', { chars: 12 });
     await step();
     eq('思考中：「紫微师正在思考…」', text(typing()), ZH.thinking);
@@ -416,17 +415,14 @@ export default async function assistantChecks(t) {
   });
 
   /* ---------------------------------------------------------------- */
-  section('紫微师：在新会话里继续、新对话');
-  await safe('交接', async () => {
-    const thread = store.reading().thread;
-    rt.click(byLabel(panel(), ZH.handoff));
-    const p = last();
-    eq('交接：POST /ziwei/handoff，字段和 v5 一样，没有报告时 mode=brief',
-      [p.url, Object.keys(p.body), p.body.mode, p.body.interpretation === thread[thread.length - 1].content],
-      ['/ziwei/handoff', ['chartText', 'fullText', 'name', 'place', 'occupation', 'gender', 'interpretation', 'mode'], 'brief', true]);
-    await step();
-    store.dismissToast();
-    rt.flush();
+  section('紫微师：新对话；没有「在新会话里继续」');
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.1）：真实用户以为那个键是收起面板，点了却新建了一个 DSH 会话。整条链路去掉 */
+  await safe('没有交接', async () => {
+    const before = pipe.calls.length;
+    eq('头部没有叫「在新会话里继续」的按钮', byLabel(panel(), ZH.handoff), null);
+    eq('store 没有 handoff 动作，session 里没有 handoff 字段', [typeof store.handoff, 'handoff' in store.getState().session], ['undefined', false]);
+    ok('拼出来的 client 里没有 /ziwei/handoff', !/\/ziwei\/handoff/.test(t.client || ''));
+    eq('没有多发任何请求', pipe.calls.length, before);
   });
 
   /* 2026-11-24（spec 2026-11-24_chat-history）：「新对话」不再清空，而是把当前对话存进历史。
@@ -436,7 +432,7 @@ export default async function assistantChecks(t) {
     const actions = () => one(panel(), 'zp-as-actions');
     const btn = byLabel(actions(), ZH.newChat);
     ok('有对话时头部有「新对话」', !!btn && before > 0);
-    eq('有对话时头部动作：历史对话、新对话、在新会话里继续、关闭', buttons(actions()).map(labelOf), [ZH.history, ZH.newChat, ZH.handoff, ZH.close]);
+    eq('有对话时头部动作：历史对话、新对话、关闭', buttons(actions()).map(labelOf), [ZH.history, ZH.newChat, ZH.close]);
     rt.doc.activeElement = rt.doc.body;
     rt.click(btn);
     eq('点「新对话」：对话进了历史（没有删）、面板回到空态，提示「已存到历史对话」，不带撤销',
@@ -444,7 +440,7 @@ export default async function assistantChecks(t) {
         store.getState().session.toast && store.getState().session.toast.text, buttons(one(tree(), 'zp-toast')).map(text)],
       [0, 1, before, true, ZH.archived, []]);
     ok('点完焦点在输入框（按钮自己消失了）', rt.doc.activeElement === ta().node);
-    eq('开了新对话后头部：没有「新对话」，「历史对话」还在', buttons(actions()).map(labelOf), [ZH.history, ZH.handoff, ZH.close]);
+    eq('开了新对话后头部：没有「新对话」，「历史对话」还在', buttons(actions()).map(labelOf), [ZH.history, ZH.close]);
     store.dismissToast();
     /* 后面的用例接着用原来那条对话：从历史里取回来 */
     ok('从历史里取回来', store.openChat(store.reading().chats[0].id) === true);
@@ -452,8 +448,7 @@ export default async function assistantChecks(t) {
     eq('取回来：对话和原来一样长，历史空了', [store.reading().thread.length, store.reading().chats.length], [before, 0]);
     store.ask('再问一句');
     await step();
-    eq('生成中：「新对话」和「在新会话里继续」都禁用',
-      [!!attr(byLabel(panel(), ZH.newChat), 'disabled'), !!attr(byLabel(panel(), ZH.handoff), 'disabled')], [true, true]);
+    eq('生成中：「新对话」禁用', !!attr(byLabel(panel(), ZH.newChat), 'disabled'), true);
     await finish(last());
   });
 
@@ -499,9 +494,9 @@ export default async function assistantChecks(t) {
     const qa = async (q, ans) => { st2.ask(q); await step2(); last2().send('done', { text: ans }).end(); await step2(); };
     const histBtn = () => byLabel(one(pn(), 'zp-as-actions'), ZH.history);
 
-    eq('没有对话也没有历史：头部没有「历史对话」', acts(), [ZH.handoff, ZH.close]);
+    eq('没有对话也没有历史：头部没有「历史对话」', acts(), [ZH.close]);
     await qa('事业如何', '事业答');
-    eq('有对话：头部多了「历史对话」和「新对话」', acts(), [ZH.history, ZH.newChat, ZH.handoff, ZH.close]);
+    eq('有对话：头部多了「历史对话」和「新对话」', acts(), [ZH.history, ZH.newChat, ZH.close]);
     rt2.click(byLabel(one(pn(), 'zp-as-actions'), ZH.newChat));
     st2.dismissToast();
     rt2.flush();
@@ -574,7 +569,7 @@ export default async function assistantChecks(t) {
     rt2.flush();
     eq('一条都没有了：列表换成一句说明', [rows().length, text(one(hv(), 'zp-as-history-empty'))], [0, ZH.historyEmpty]);
     rt2.click(byLabel(hv(), ZH.historyBack));
-    eq('没有对话也没有历史了：头部的「历史对话」也不在了', acts(), [ZH.handoff, ZH.close]);
+    eq('没有对话也没有历史了：头部的「历史对话」也不在了', acts(), [ZH.close]);
 
     /* 关面板再开：看到的是对话，不是列表 */
     await qa('财运如何', '财运答');
@@ -724,11 +719,6 @@ export default async function assistantChecks(t) {
     await finish(last());
     store.setTab('natal');
     store.selectPalace(chart.soulIndex);
-    rt.flush();
-    rt.click(byLabel(panel(), ZH.handoff));
-    eq('有报告时交接：mode=report，interpretation 是报告正文', [last().url, last().body.mode, last().body.interpretation], ['/ziwei/handoff', 'report', store.reading().report.text]);
-    await step();
-    store.dismissToast();
     rt.flush();
   });
 

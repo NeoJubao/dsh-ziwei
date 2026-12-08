@@ -9,7 +9,7 @@
  *   - 宿主约定的 CSS、产物里不该出现的字符串、字典、图标表、档位
  *   - （T5a）顶栏：首页 / 命盘页两种内容、六个页签、报告页签的脉冲点、「更多」菜单、问紫微师；根节点属性跟着 store；
  *     每个 role=dialog 有 aria-modal 和名字；每个按钮有文字或 aria-label；选宫前后顶栏一个字不差；提示条；
- *     视图组件存在才渲染、各自包在错误边界里；apply() 的生命周期（pagehide、卸载清理、自动打开、openSession）
+ *     视图组件存在才渲染、各自包在错误边界里；apply() 的生命周期（pagehide、卸载清理、自动打开）
  * 深渲染用 client-harness 的假 React（effect 不跑、setState 是空操作），所以这里测的是"给定 store 状态时渲染出什么"；
  * 订阅、重渲染次数、焦点这些要真跑 effect 的行为在 verify/ui-v6-parts.mjs。
  */
@@ -592,27 +592,21 @@ async function shellLifecycle(t) {
     eq('到点之前插件卸载：定时器清掉', [gone.timers.pending.size, gone.layout.calls], [0, []]);
   }
 
-  /* openSession 交给 store（在新会话里继续） */
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.1）：apply() 不再把 openSession 交给 store（交接去掉了） */
   {
     const b = loadBundle(t.client);
-    b.win.fetch = fakeFetch([{ json: { ok: true, sessionId: 's-1' } }]);
+    b.win.fetch = fakeFetch([]);
     const opened = [];
     const plugin = b.materialize();
-    const host = makeCtx({ uiWorkspace: { openSession: (id) => { opened.push(['first', id]); } } });
+    const host = makeCtx({ uiWorkspace: { openSession: (id) => { opened.push(id); } } });
     plugin.apply(host.ctx);
     let err = null;
     try { renderShallow(host.main()().children[0]); } catch (e) { err = e; }
     ok('第一次渲染面板时建默认 store', err === null && b.win.ZWStore.hasDefaultStore() === true, err && err.message);
     const store = b.win.ZWStore.getStore();
-    const e1 = store.addChart(GOLDEN, '甲');
-    store.openChart(e1.id);
-    const r1 = await store.handoff();
-    await settle();
-    eq('在新会话里继续：store 用 apply() 给的 openSession 跳过去', [r1, opened], [true, [['first', 's-1']]]);
-    const host2 = makeCtx({ uiWorkspace: { openSession: (id) => { opened.push(['second', id]); } } });
-    plugin.apply(host2.ctx);
-    const r2 = await store.handoff();
-    await settle();
-    eq('再 apply 一次（store 已经在了）：换成新的 openSession', [r2, opened[1]], [true, ['second', 's-1']]);
+    eq('store 没有 handoff / configure；面板不碰 uiWorkspace.openSession', [typeof store.handoff, typeof store.configure, opened], ['undefined', 'undefined', []]);
+    let err2 = null;
+    try { plugin.apply(makeCtx({}).ctx); } catch (e) { err2 = e; }
+    ok('store 已经在了再 apply 一次：不抛错', err2 === null, err2 && err2.message);
   }
 }

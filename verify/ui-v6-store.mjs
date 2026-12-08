@@ -40,9 +40,6 @@ const ZH = {
   view: '查看',
   aiAnswerReady: '紫微师回答好了',
   reportReadyToast: '完整报告写好了',
-  handoffDone: '已开新会话',
-  handoffNoNav: '会话已创建，但界面没能自动跳过去。请在左侧会话列表里打开新会话继续。',
-  handoffFailed500: '没能打开新会话（HTTP 500）',
   edgeBack: '再往前就到出生以前了',
   edgeForward: '再往后超出了这张盘能排的范围'
 };
@@ -265,15 +262,13 @@ export default async function store(t) {
     const storage = o.storage || memoryStorage();
     const fetch = o.fetch || streamFetch();
     const timers = o.timers || manualTimers();
-    const opened = [];
     const st = S.createStore({
       storage, fetch, now: () => NOW, engine: E, core: C,
-      setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
-      openSession: o.openSession || ((id) => { opened.push(id); return true; })
+      setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
     });
     /* 默认当作面板挂着（有一个订阅者）；mounted: false 是面板被宿主卸载的时候 */
     if (o.mounted !== false) st.subscribe(() => {});
-    return { st, storage, fetch, timers, opened };
+    return { st, storage, fetch, timers };
   };
   const last = (f) => f.calls[f.calls.length - 1];
 
@@ -966,39 +961,16 @@ export default async function store(t) {
     eq('A 的记录没有混进 B 的对话', readMap(storage)[KEY_A].thread, []);
   }
 
-  section('v6 store：在新会话里继续');
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.1）：「在新会话里继续」整条链路去掉 */
+  section('v6 store：没有「在新会话里继续」');
   {
-    const replies = [];
-    const f = streamFetch({ reply: (url) => (url === '/ziwei/handoff' ? replies.shift() : null) });
-    const opened = [];
-    let navOk = true;
-    const { st, timers } = mk({ fetch: f, openSession: (id) => { opened.push(id); return navOk; } });
+    const f = streamFetch();
+    const { st } = mk({ fetch: f });
     const a = st.addChart(GOLDEN, '甲');
     st.openChart(a.id);
-    st.ask('问');
-    await settle();
-    last(f).send('done', { text: '最后的回答' });
-    await settle();
-    replies.push({ json: { ok: true, sessionId: 's-1' } });
-    await st.handoff();
-    await settle();
-    const hb = last(f).body;
-    eq('handoff 的请求字段和 v5 一样', [last(f).url, Object.keys(hb)], ['/ziwei/handoff', ['chartText', 'fullText', 'name', 'place', 'occupation', 'gender', 'interpretation', 'mode']]);
-    ok('chartText = 引擎命盘文字，fullText = 加长上下文，interpretation = 最后一条回答，mode brief',
-      hb.chartText === E.chartText(chart) && hb.fullText === full && hb.interpretation === '最后的回答' && hb.mode === 'brief' && hb.gender === 'male');
-    eq('成功：交给 openSession，提示已开新会话', [opened, st.getState().session.toast && st.getState().session.toast.text], [['s-1'], ZH.handoffDone]);
-    navOk = false;
-    replies.push({ json: { ok: true, sessionId: 's-2' } });
-    await st.handoff();
-    await settle();
-    let rounds = 0;
-    /* 只推到第 6 次尝试为止：再跑一轮会连提示自己的消失定时器也跑掉 */
-    while (opened.filter((x) => x === 's-2').length < 6 && timers.pending.size && rounds < 20) { timers.runAll(); rounds++; }
-    eq('跳不过去：重试 6 次后如实提示', [opened.filter((x) => x === 's-2').length, st.getState().session.toast && st.getState().session.toast.text], [6, ZH.handoffNoNav]);
-    replies.push({ status: 500, json: {} });
-    await st.handoff();
-    await settle();
-    eq('HTTP 500 → 错误提示', [st.getState().session.toast && st.getState().session.toast.text, st.getState().session.toast && st.getState().session.toast.error], [ZH.handoffFailed500, true]);
+    eq('store 没有 handoff，也没有只为它存在的 configure', [typeof st.handoff, typeof st.configure], ['undefined', 'undefined']);
+    eq('session 里没有 handoff 字段', 'handoff' in st.getState().session, false);
+    eq('开盘、读记录都不发请求', f.calls.length, 0);
   }
 
   section('v6 store：时间条的跳转（setWhen）');

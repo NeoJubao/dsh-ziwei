@@ -63,7 +63,7 @@
 插件以 `link:` 装进 profile，运行时**不能 `import` `@deepseek-ai/*`**。因此：
 
 - **必需服务只有两个**：`inject = ['tools', 'systemPrompt']`。宿主会等它们就绪再 `apply()`。
-- **可选服务一律 `ctx.get(...)`**：`agentDefaultModel` / `sessionController` / `workspaceRegistry`
+- **可选服务一律 `ctx.get(...)`**：`agentDefaultModel` / `workspaceRegistry`
   不存在时做降级或明确报错，绝不放进 `inject`（否则整个插件永远不 apply）。
 - **面板路由的服务走 `ctx.inject(['webServer', 'llm'], onRoutes)` 按需等待**：
   没有这两个服务的 profile 仍能正常注册 4 个排盘工具，只是没有面板解读通道。
@@ -77,7 +77,7 @@
 | `ziwei_paipan` | 确定性排盘。只接原始四要素（日期 / 钟表时间 / 性别 / 经度），真太阳时校正与时辰索引在内部完成 |
 | `ziwei_check` | 黄金用例四断言自检（工具损坏时必须停手，不带着坏工具出报告） |
 | `ziwei_templates` | 紫微师方法论（人设 / 九诀 / 鲲鹏 14 部分 / 红线 / 交付前自检） |
-| `ziwei_context` | 读取最近一次从面板交接过来的命盘（进程级 `lastContext`） |
+| `ziwei_context` | 读取最近一次排好的命盘（进程级 `lastContext`：会话里 `ziwei_paipan` 排的，或 `/ziwei/context` 写进来的） |
 | 系统提示词 | 排盘唯一来源、只传原始四要素、缺参追问、报告前取模板、文末免责声明 |
 
 ### 2.3 路由
@@ -87,8 +87,7 @@
 | `/ziwei/interpret` | POST（SSE） | 面板内解读：拼请求 → `llm` 服务流式输出 → `start/delta/thinking/done/error` 事件。请求体可以带 `model: { provider, model }` 指定模型，不带就用 DSH 的默认模型。模型正常结束但正文为空时在同一个请求里自动再问一次（发一个 `retry` 事件，最多一次） | `webServer`, `llm` |
 | `/ziwei/models` | GET | 面板的模型选择：已接入的提供方、它们公布的模型、DSH 当前的默认模型。只读，不发模型请求 | `webServer`, `llm` |
 | `/ziwei/version` | GET | 手动检查更新：只在用户点击时请求一次 npm registry | `webServer` |
-| `/ziwei/context` | POST (JSON) | 把命盘文本存进进程内 `lastContext`，供 `ziwei_context` 取用 | `webServer` |
-| `/ziwei/handoff` | POST (JSON) | 存上下文 + 用 `sessionController.create/prompt` 真开新会话并灌入命盘 | `webServer`, `sessionController`（可选） |
+| `/ziwei/context` | POST (JSON) | 把命盘文本存进进程内 `lastContext`，供 `ziwei_context` 取用。v6 面板没有调用它的入口 | `webServer` |
 | `/ziwei/workspace` | GET | 排查用：返回当前工作区目标 | `webServer` |
 
 鉴权/守卫（所有路由共用）：
@@ -127,8 +126,8 @@
   `scripts/release-pack.mjs` 会同步改写这个 id（以及 `cordis.patch.yml` 的 `name`）。
 - UI 只 `require('react')`（平台基线模块），不 `import` 任何 `@deepseek-ai/*` 客户端包。
 - 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数」。
-- 退出/跳转：`ctx.layout.selectPanel(null)` 返回会话；`uiWorkspace.openSession(id)` 切会话
-  （服务不可用时降级提示，不假装成功）。
+- 退出：`ctx.layout.selectPanel(null)` 返回会话。面板不替用户新建或切换 DSH 会话
+  （`inject` 里的 `uiWorkspace` 是历史遗留，没有调用）。
 - 主题：颜色只走 `--dsw-alias-*` token；星曜/四化等内容色集中在插件级 `--zp-*` 变量。
   darwin 桌面端避让窗口 chrome：`--dsh-frame-top-clearance` / `--dsh-frame-leading-clearance` /
   `--dsh-frame-overlay-top`（均带 `0px` 兜底），并用 `isolation: isolate` 把内部 z-index 收进
@@ -177,7 +176,7 @@ node build.mjs
   → UI 渲染十二宫 / 四化 / 大限 / 流年 / 流月 / 流日 / 格局
 ```
 
-排盘在浏览器内完成，不把生辰发到 Host；只有「解读」「交给会话」才把**命盘文本**
+排盘在浏览器内完成，不把生辰发到 Host；只有「解读」才把**命盘文本**
 （含出生四要素）发到本机 Host 路由。
 
 ### 5.2 面板内解读（SSE）
@@ -192,15 +191,11 @@ node build.mjs
   → 面板：只有收到 done 才当写完；其它情况保留部分正文并给「继续生成」
 ```
 
-### 5.3 交给会话
+### 5.3 交给会话（2026-12-08 去掉）
 
-```text
-面板 POST /ziwei/handoff
-  → 存 lastContext（供之后 ziwei_context 读）
-  → sessionController.create + prompt（把命盘与已有解读作为首条消息）
-  → 返回 sessionId
-  → 面板 uiWorkspace.openSession(sessionId)（重试；失败提示去侧栏打开）
-```
+紫微师头部的「在新会话里继续」和 Host 的 `/ziwei/handoff` 已经去掉：它会在用户的项目里新建一个 DSH 会话并发出一大段提示词，
+用户没有预期（`docs/specs/2026-12-08_novice-feedback.md` §3.1）。面板里的盘现在不会进入 DSH 会话；
+要在会话里看盘，由会话里的 agent 调用 `ziwei_paipan`。
 
 ### 5.4 起课（纯本地）
 

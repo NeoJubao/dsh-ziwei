@@ -41,9 +41,9 @@
 每个任务都是：先写失败的断言 → 跑对应的自检确认失败 → 实现 → 自检通过（只剩「和磁盘上的产物逐字节相同」那一类）→ 预览壳里看（界面改动）→ `node build.mjs && node verify/all.mjs` 全绿 → 提交（`src/`、自检、文档和重新生成的产物一起）。
 
 ### 任务 1：去掉「在新会话里继续」（spec §3.1）
-- [ ] 断言：头部没有交接键；store 没有 `handoff`；路由表里没有 `/ziwei/handoff`；`index.js` 不导出 `handoffPrompt`
-- [ ] 删客户端链路（按钮、选择器、store 动作、`openSession` 接线、图标、文案）和 Host 链路（路由、`handoffPrompt`）
-- [ ] `layout.md` §2、`ARCHITECTURE.md`
+- [x] 断言：头部没有交接键；store 没有 `handoff`；路由表里没有 `/ziwei/handoff`；`index.js` 不导出 `handoffPrompt`
+- [x] 删客户端链路（按钮、选择器、store 动作、`openSession` 接线、图标、文案）和 Host 链路（路由、`handoffPrompt`）
+- [x] `layout.md` §2、`ARCHITECTURE.md`
 
 ### 任务 2：对话里的分隔线（§3.10）
 - [ ] 断言（`ui-v6-report.mjs`）：`---` / `***` / `___` 输出 `zp-md-rule`，表格分隔行不受影响

@@ -12,7 +12,7 @@
  * 订阅拆得很细：流式增量每秒换很多次 readings，只有对话区（AssistantThread）跟着重画；每条消息一个组件
  * （key = 序号），回答的 HTML 按正文 useMemo，所以一次增量只重新解析最后一条，前面几条的 { __html } 对象不变。
  * 头部、上下文行、输入框、速览选出来的值不随增量变，所以不跟着重渲染。
- *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 在新会话里继续 / 关闭
+ *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 关闭
  *   AssistantHistory    这张盘的历史对话列表（spec 2026-11-24_chat-history）。头部的「历史对话」是开关（session.asHistory）：
  *                       开着时列表换掉对话区、错误条、引导问题、引用条和输入区，头部和免责声明留着。
  *                       「新对话」把当前对话存进历史（store.newChat），不是清空；清空当前对话在列表里当前那一行的删除上
@@ -112,9 +112,7 @@ function asHeadOf(s, store) {
     hasThread: r.thread.length > 0,
     hasHistory: r.chats.length > 0,
     history: !!s.session.asHistory,
-    busy: !!store.job(),
-    handoff: s.session.handoff === 'working',
-    hasReport: asReportDone(r.report)
+    busy: !!store.job()
   };
 }
 
@@ -244,11 +242,6 @@ function AssistantHead(props) {
           props.focusInput();
         }
       }, h(Icon, { name: 'newChat' })) : null,
-      h('button', {
-        key: 'handoff', className: 'zp-icon-btn', type: 'button', title: t('asHandoffHint'), 'aria-label': t('asHandoff'),
-        disabled: m.busy || m.handoff ? true : undefined,
-        onClick: function () { store.handoff({ mode: m.hasReport ? 'report' : 'brief' }); }
-      }, h(Icon, { name: 'handoff' })),
       h('button', {
         key: 'close', className: 'zp-icon-btn', type: 'button', title: t('dialogClose'), 'aria-label': t('dialogClose'),
         onClick: function () { store.setPanel(false); }

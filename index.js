@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 
 /* 插件身份与依赖 (A1): bundle 以 link: 装载时，宿主按 cordis inject 语义等待服务就绪；
    否则 apply() 会在 tools/systemPrompt/webServer 尚未注册时执行，全部注册被静默跳过。
-   agentDefaultModel / sessionController / workspaceRegistry 为可选服务，保持运行时 ctx.get。 */
+   agentDefaultModel / workspaceRegistry 为可选服务，保持运行时 ctx.get。 */
 export const name = 'ziwei-workbench';
 export const inject = ['tools', 'systemPrompt'];
 
@@ -221,11 +221,11 @@ function makeGuard(ctx) {
  * 插件本体
  * ------------------------------------------------------------------ */
 /* 供 verify/sse-hang.mjs 直接驱动 SSE 核心（含可注入超时预算） */
-export { handleInterpret, listModelChoices, pickModelOverride, handoffPrompt };
+export { handleInterpret, listModelChoices, pickModelOverride };
 
 export function apply(ctx) {
   diag('=== apply start ===');
-  for (const name of ['tools', 'systemPrompt', 'webServer', 'llm', 'agentDefaultModel', 'sessionController', 'workspaceRegistry']) {
+  for (const name of ['tools', 'systemPrompt', 'webServer', 'llm', 'agentDefaultModel', 'workspaceRegistry']) {
     let t = 'undefined';
     try { const v = ctx.get(name); t = v === undefined ? 'undefined' : v === null ? 'null' : typeof v; } catch (e) { t = 'get-error:' + String(e && e.message); }
     diag(`  service ${name} = ${t}`);
@@ -348,7 +348,7 @@ export function apply(ctx) {
 
     tools.register({
       name: 'ziwei_context',
-      description: '读取紫微斗数工作台面板里最近一次排好的命盘（用户在插件面板点过「交给会话」或刚排过盘）。想在会话里接着面板的盘继续聊/写报告时调用。',
+      description: '读取最近一次排好的命盘（本进程里 ziwei_paipan 排过的盘，或工作台写进来的命盘上下文）。想在会话里接着那张盘继续聊/写报告时调用。',
       parameters: { type: 'object', properties: {} },
       output: {
         schema: { type: 'object' },
@@ -356,11 +356,11 @@ export function apply(ctx) {
       },
       execute() {
         if (!lastContext) {
-          return Promise.resolve({ text: '工作台面板还没有命盘上下文。请在插件面板里排盘后点「同步给会话」（把这张盘交给当前会话）或「交给会话」（新建一个会话），也可以直接调用 ziwei_paipan 排盘。' });
+          return Promise.resolve({ text: '还没有命盘上下文。工作台面板里排的盘不会自动带进会话；请向用户要生辰，调用 ziwei_paipan 排盘。' });
         }
         const ageMin = Math.round((Date.now() - lastContext.at) / 60000);
         const head = [];
-        head.push(`（来源：${lastContext.source === 'panel' ? '工作台面板（排盘后「同步给会话」或「交给会话」）' : '本进程内 ziwei_paipan 排盘'}，${ageMin} 分钟前` +
+        head.push(`（来源：${lastContext.source === 'panel' ? '工作台面板' : '本进程内 ziwei_paipan 排盘'}，${ageMin} 分钟前` +
           (lastContext.name ? `，命主 ${lastContext.name}` : '') + '）');
         if (lastContext.place) head.push(`出生地：${lastContext.place}`);
         if (lastContext.occupation) head.push(`职业/诉求：${lastContext.occupation}`);
@@ -455,7 +455,7 @@ export function apply(ctx) {
       }
     }));
 
-    /* 面板「交给会话」: 把命盘上下文落到 host, 供 ziwei_context 工具取用 */
+    /* 把命盘上下文落到 host, 供 ziwei_context 工具取用 */
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/context',
@@ -474,69 +474,6 @@ export function apply(ctx) {
           if (stored) lastContext = stored;
           if (!stored) { json(400, { ok: false, reason: '命盘内容为空，请先排盘' }); return; }
           json(200, { ok: true, bytes: stored.fullText.length });
-        } catch (e) {
-          json(500, { ok: false, reason: String((e && e.message) || e) });
-        }
-      }
-    }));
-
-    /* 面板「交给会话」: 真的开一个新会话, 并把命盘作为首条消息灌进去 */
-    disposers.push(ws.register({
-      kind: 'exact',
-      path: '/ziwei/handoff',
-      handler: async (req, res) => {
-        if (!guard(req, res, { methods: ['POST'], json: true })) return;
-        const json = (status, payload) => {
-          try {
-            res.statusCode = status;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify(payload));
-          } catch (e) { /* 已发送 */ }
-        };
-        try {
-          const payload = await readJsonBody(req, 400000);
-          const stored = rememberContext(payload);
-          if (stored) lastContext = stored;
-          if (!stored) { json(400, { ok: false, reason: '命盘内容为空，请先排盘' }); return; }
-
-          const sessionController = routeCtx.get('sessionController');
-          if (!sessionController || typeof sessionController.create !== 'function' || typeof sessionController.prompt !== 'function') {
-            json(503, { ok: false, reason: '本部署未挂载 sessionController，无法自动开会话。可改用「读取工作台命盘上下文」：在对话里说「读取工作台命盘并写鲲鹏报告」。' });
-            return;
-          }
-
-          /* 让新会话落在「当前工作区」里，而不是 host 进程的 profile 目录 */
-          let target = {};
-          const cwd = stored.cwd;
-          if (cwd) {
-            let ws = null;
-            try {
-              const reg = routeCtx.get('workspaceRegistry');
-              ws = reg && typeof reg.resolveByPath === 'function' ? await reg.resolveByPath(cwd) : null;
-            } catch (e) { ws = null; }
-            target = ws && ws.id ? { workspaceId: ws.id } : { cwd };
-          } else {
-            const fallback = currentWorkspaceTarget(routeCtx);
-            if (fallback && fallback.workspaceId) target = { workspaceId: fallback.workspaceId };
-            else if (fallback && fallback.cwd) target = { cwd: fallback.cwd };
-          }
-          diag('handoff target = ' + JSON.stringify(target));
-
-          const created = await sessionController.create(target);
-          const sessionId = created && created.sessionId;
-          if (!sessionId) { json(500, { ok: false, reason: '会话创建失败：未返回 sessionId' }); return; }
-
-          const text = handoffPrompt(stored, payload.mode);
-          await sessionController.prompt({
-            requestId: (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
-              ? globalThis.crypto.randomUUID()
-              : `ziwei-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-            sessionId,
-            mode: 'queue',
-            content: [{ type: 'text', text }]
-          }, new AbortController().signal);
-
-          json(200, { ok: true, sessionId, bytes: text.length });
         } catch (e) {
           json(500, { ok: false, reason: String((e && e.message) || e) });
         }
@@ -667,7 +604,7 @@ function currentWorkspaceTarget(ctx) {
 }
 
 /* ------------------------------------------------------------------ *
- * 面板上下文 / 交给会话
+ * 面板上下文
  * ------------------------------------------------------------------ */
 
 /** 解析 JSON 请求体（兼容空体）。 */
@@ -700,42 +637,6 @@ function rememberContext(payload) {
     cwd,
     at: Date.now()
   };
-}
-
-/**
- * 交给新会话时灌入的首条消息。
- * 命盘正文由面板直接带上，所以新会话不依赖 ziwei_context 是否已就绪；
- * 但工具名照旧点名，agent 仍会自己跑黄金自检。
- *
- * 真太阳时校正是每张盘的可选口径（2026-11-24）：没填出生城市、直接给了时辰、或选了不校正的盘，命盘文本里写
- * 「真太阳时: 未校正」。那是命主在工作台里选定的，不让新会话把它当成「缺少经度」再去追问。已校正的盘字句不变。
- */
-function handoffPrompt(stored, mode) {
-  const uncorrected = /真太阳时[:：]\s*未校正/.test(String((stored && stored.fullText) || ''));
-  const head = [
-    '【紫微师 · 工作台交接】',
-    `我已经在紫微斗数工作台排好了盘${stored.name ? `，命主称呼：${stored.name}` : ''}${stored.place ? `，出生地：${stored.place}` : ''}${stored.occupation ? `，职业/诉求：${stored.occupation}` : ''}。`,
-    '',
-    uncorrected
-      ? '命盘数据（确定性引擎排盘，按钟表时间排、未做真太阳时校正；这是唯一来源，不要再自己排一次，也不要手工推算）：'
-      : '命盘数据（确定性引擎排盘，含真太阳时校正；这是唯一来源，不要再自己排一次，也不要手工推算）：',
-    '',
-    stored.fullText
-  ];
-  if (stored.interpretation) {
-    head.push('', '──── 面板内已经给出的解读（请直接承接，不要重复这段内容） ────', '', stored.interpretation);
-  }
-  head.push(
-    '',
-    '──── 请你接着做 ────',
-    mode === 'report'
-      ? '按紫微师标准产出**完整鲲鹏报告**：先调用 `ziwei_check` 确认排盘工具完好，再用 `ziwei_templates` 取九诀与 14 部分方法论，然后交付 14 部分 + 致命主书 + 十二字心法，文末附免责声明。'
-      : '先调用 `ziwei_check` 确认排盘工具完好，再用 `ziwei_templates` 取方法论，然后按紫微师标准做结构化解读（九诀至少用 6 诀、每诀至少 1 条命盘证据），需要完整报告就直接产出 14 部分 + 致命主书 + 十二字心法，文末附免责声明。',
-    uncorrected
-      ? '若这份命盘的数据有疑点（例如时辰边界），先向我确认，不要静默假设。按钟表时间排、不做真太阳时校正是我在工作台里选定的口径，不用再问经度，也不用重排。'
-      : '若这份命盘的数据有疑点（例如时辰边界、缺少经度），先向我确认，不要静默假设。'
-  );
-  return head.join('\n');
 }
 
 /* ------------------------------------------------------------------ *

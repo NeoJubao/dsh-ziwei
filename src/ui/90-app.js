@@ -293,18 +293,7 @@ const __ziweiPlugin = {
 
     let layout = null;
     try { layout = ctx.get && ctx.get('layout'); } catch (e) { layout = null; }
-    /* 客户端导航：让 GUI 选中新会话（服务不可用时静默降级）。交给 store，「在新会话里继续」成功后调用 */
-    const openSession = function (sessionId) {
-      if (!sessionId) return false;
-      try {
-        const svc = ctx.get && ctx.get('uiWorkspace');
-        if (svc && typeof svc.openSession === 'function') { svc.openSession(sessionId); return true; }
-      } catch (e) { /* 降级 */ }
-      return false;
-    };
-    /* store 第一次被面板用到时才建（建的时候读本机记录、清旧版 API Key 残留、做一次性导入）；已经建了就换上这次的 openSession */
-    zwStoreDeps.openSession = openSession;
-    if (ZWSTORE.hasDefaultStore()) getStore().configure({ openSession: openSession });
+    /* store 第一次被面板用到时才建（建的时候读本机记录、清旧版 API Key 残留、做一次性导入），apply() 不碰它 */
 
     const autoOpenPanel = function () {
       try {

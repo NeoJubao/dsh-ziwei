@@ -213,19 +213,8 @@ const fakeCtx = {
 const plugin = await import(pathToFileURL(join(root, 'index.js')).href + '?v=' + Date.now());
 plugin.apply(fakeCtx);
 
-/* 2026-11-24：交给新会话的首条消息。未校正的盘不再把「缺少经度」列为疑点（那是命主选定的口径），已校正的盘照旧 */
-{
-  const hp = typeof plugin.handoffPrompt === 'function' ? plugin.handoffPrompt : null;
-  const fullOf = (c) => core.fullChartText(c, { currentAge: 35, currentYear: 2026 });
-  const on = hp ? hp({ name: '甲', place: '', occupation: '', fullText: fullOf(ch), interpretation: '' }, 'report') : '';
-  const off = hp ? hp({ name: '甲', place: '', occupation: '', fullText: fullOf(noLon.chart), interpretation: '' }, 'report') : '';
-  ok('index.js 导出 handoffPrompt（供自检直接调）', !!hp);
-  ok('交接首条消息（已校正）：和原来一样，说含真太阳时校正，疑点举时辰边界和缺少经度',
-    /含真太阳时校正/.test(on) && /例如时辰边界、缺少经度/.test(on) && !/选定的口径/.test(on));
-  ok('交接首条消息（未校正）：说明按钟表时间排是选定的口径、不用再问经度，疑点只举时辰边界',
-    /按钟表时间排、未做真太阳时校正/.test(off) && /选定的口径/.test(off) && /不用再问经度/.test(off) && /例如时辰边界）/.test(off) &&
-    !/缺少经度/.test(off) && !/含真太阳时校正/.test(off));
-}
+/* 2026-12-08（spec 2026-12-08_novice-feedback §3.1）：「在新会话里继续」去掉了，交接的首条消息不再存在 */
+ok('index.js 不再导出 handoffPrompt', typeof plugin.handoffPrompt === 'undefined');
 
 ok('注册 4 个工具', registered.size === 4 && ['ziwei_paipan', 'ziwei_check', 'ziwei_context', 'ziwei_templates'].every((n) => registered.has(n)),
   [...registered.keys()].join(','));
@@ -338,43 +327,27 @@ const iEmpty = fakeRes();
 await routes.get('/ziwei/interpret').handler(fakeReq({ chartText: '' }), iEmpty);
 ok('/ziwei/interpret 空命盘 → 400 JSON', iEmpty.statusCode === 400 && /命盘内容为空/.test(iEmpty.body));
 
-/* /ziwei/handoff：无 sessionController → 503 并给出可操作退路 */
-const hRes = fakeRes();
-await routes.get('/ziwei/handoff').handler(fakeReq({ chartText: '命盘X', mode: 'report' }), hRes);
-ok('/ziwei/handoff 无 sessionController → 503 + 退路提示',
-  hRes.statusCode === 503 && /无法自动开会话/.test(hRes.body) && /ziwei_context|读取工作台命盘/.test(hRes.body), hRes.body);
-const hEmpty = fakeRes();
-await routes.get('/ziwei/handoff').handler(fakeReq({ chartText: '' }), hEmpty);
-ok('/ziwei/handoff 空命盘 → 400', hEmpty.statusCode === 400, hEmpty.body);
-
-/* /ziwei/handoff：有 sessionController → 真的开会话并灌首条消息 */
-const routes3 = new Map();
-const created = [];
-let prompted = null;
-plugin.apply({
-  get(name) {
-    if (name === 'webServer') return { register: (r) => { routes3.set(r.path, r); return () => {}; } };
-    if (name === 'sessionController') return {
-      create: async (target) => { created.push(target); return { sessionId: 'sess-ziwei-1' }; },
-      prompt: async (request) => { prompted = request; return { accepted: true }; }
-    };
-    if (name === 'workspaceRegistry') return { resolveByPath: async () => ({ id: 'ws-1' }) };
-    return undefined;
-  },
-  effect: () => () => {},
-  logger: { warn: () => {} }
-});
-const h2 = fakeRes();
-await routes3.get('/ziwei/handoff').handler(fakeReq({ chartText: '命盘Y', fullText: '完整命盘Y', name: '王五', cwd: '/tmp/ws', mode: 'report' }), h2);
-const h2j = JSON.parse(h2.body);
-ok('/ziwei/handoff 开会话 → 返回 sessionId', h2j.ok === true && h2j.sessionId === 'sess-ziwei-1', h2.body);
-ok('/ziwei/handoff 落到 cwd 所属工作区', created.length === 1 && created[0].workspaceId === 'ws-1', JSON.stringify(created));
-ok('/ziwei/handoff 用 queue 模式灌入首条消息',
-  !!prompted && prompted.mode === 'queue' && prompted.sessionId === 'sess-ziwei-1' && Array.isArray(prompted.content) && prompted.content[0].type === 'text',
-  JSON.stringify(prompted && { mode: prompted.mode, sessionId: prompted.sessionId }));
-ok('/ziwei/handoff 首条消息带命盘 + 工具指引 + 免责要求',
-  !!prompted && /完整命盘Y/.test(prompted.content[0].text) && /ziwei_check/.test(prompted.content[0].text) && /ziwei_templates/.test(prompted.content[0].text) && /免责声明/.test(prompted.content[0].text) && /王五/.test(prompted.content[0].text));
-ok('/ziwei/handoff requestId 非空且为字符串', !!prompted && typeof prompted.requestId === 'string' && prompted.requestId.length > 0);
+/* 2026-12-08：/ziwei/handoff 不再注册；有 sessionController 的宿主上也一样，Host 不替面板开会话 */
+ok('路由表里没有 /ziwei/handoff', !routes.has('/ziwei/handoff'), [...routes.keys()].join(','));
+{
+  const routes3 = new Map();
+  const created = [];
+  plugin.apply({
+    get(name) {
+      if (name === 'webServer') return { register: (r) => { routes3.set(r.path, r); return () => {}; } };
+      if (name === 'sessionController') return {
+        create: async (target) => { created.push(target); return { sessionId: 'sess-ziwei-1' }; },
+        prompt: async () => ({ accepted: true })
+      };
+      if (name === 'workspaceRegistry') return { resolveByPath: async () => ({ id: 'ws-1' }) };
+      return undefined;
+    },
+    effect: () => () => {},
+    logger: { warn: () => {} }
+  });
+  ok('有 sessionController 时也不注册 /ziwei/handoff，注册过程不开会话', !routes3.has('/ziwei/handoff') && routes3.has('/ziwei/interpret') && created.length === 0,
+    [...routes3.keys()].join(','));
+}
 
 /* 无 llm 服务时明确报错 */
 const routes2 = new Map();
@@ -400,10 +373,10 @@ section('3. 打包产物');
 const client = readFileSync(join(root, 'client.js'), 'utf8');
 ok('client.js 含引擎 + 内核 + UI', /ZWEngine/.test(client) && /ZWCore/.test(client) && /__ModuleLoader__/.test(client));
 ok('client.js 不再直连 api.deepseek.com', !/api\.deepseek\.com/.test(client));
-/* v5 批 C：会话入口合并为「在新会话里继续」（/ziwei/handoff 先写上下文再开会话，ziwei_context 照常可读）；
-   /ziwei/context 路由仍在 host 上，但面板不再单独调用它 */
-ok('client.js 走 host 通道（interpret + handoff），不再有单独的「写入会话」',
-  /\/ziwei\/interpret/.test(client) && /\/ziwei\/handoff/.test(client) && !/syncToSession/.test(client) && !/'\/ziwei\/context'/.test(client));
+/* 面板只走 /ziwei/interpret 这一条解读通道。/ziwei/context 路由仍在 host 上，但面板不调用它；
+   2026-12-08 起也不再有「在新会话里继续」（/ziwei/handoff） */
+ok('client.js 走 host 通道（interpret），没有「写入会话」，也没有「在新会话里继续」',
+  /\/ziwei\/interpret/.test(client) && !/\/ziwei\/handoff/.test(client) && !/syncToSession/.test(client) && !/'\/ziwei\/context'/.test(client));
 /* 旧界面删掉的东西不许回来：已删除的接口、v3 退役的十二大限列表 / 流年输入条、v3.2 的模式条、
    v3.3 撤回的「打开就自动解读」、批 C 去掉的「专注看盘」和设置里重复的「显示杂曜」。
    （v5 的 zp-suggest 指模式条旁的建议按钮；v6 重新用这个类名做报告写完后的追问建议，所以不在此列。） */
@@ -885,7 +858,7 @@ ok('client 提供「返回会话」出口：官方 selectPanel(null)', /selectPa
     const onlyZh = zhKeys.filter((k) => !(k in dicts.en)), onlyEn = enKeys.filter((k) => !(k in dicts.zh));
     ok('中英文案键一一对应', zhKeys.length > 0 && onlyZh.length === 0 && onlyEn.length === 0, 'zh only: ' + onlyZh.join(' ') + ' | en only: ' + onlyEn.join(' '));
     ok('默认称呼不再是「命主」（和星曜术语「命主 禄存」撞名）：没填称呼的盘显示「未命名」', dicts.zh.headUnnamed === '未命名', String(dicts.zh.headUnnamed));
-    ok('紫微师面板的会话入口叫「在新会话里继续」', dicts.zh.asHandoff === '在新会话里继续', String(dicts.zh.asHandoff));
+    ok('字典里没有交接的文案（2026-12-08 去掉了「在新会话里继续」）', zhKeys.filter((k) => /handoff/i.test(k)).length === 0, zhKeys.filter((k) => /handoff/i.test(k)).join(' '));
   }
 
   /* H1: 默认口径与默认偏好必须进产物 */
@@ -965,7 +938,7 @@ ok('client 提供「返回会话」出口：官方 selectPanel(null)', /selectPa
       const timers = manualTimers();
       const st = S.createStore({
         storage, fetch, now: () => NOW, engine: E, core: C,
-        setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout, openSession: () => true
+        setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
       });
       st.subscribe(() => {});
       return { st, fetch };

@@ -94,7 +94,7 @@ function makeCtx({ connection = null, omit = [] } = {}) {
   plugin.apply(ctx);
   return { routes, logs, llmCalls, injections, stats };
 }
-const ROUTES = ['/ziwei/interpret', '/ziwei/context', '/ziwei/handoff', '/ziwei/workspace', '/ziwei/version', '/ziwei/models'];
+const ROUTES = ['/ziwei/interpret', '/ziwei/context', '/ziwei/workspace', '/ziwei/version', '/ziwei/models'];
 
 /* ================================================================== *
  * 1. 启动健康日志
@@ -135,7 +135,7 @@ const connection = {
   }
 };
 const { routes, llmCalls } = makeCtx({ connection });
-ok('注册 6 条 ziwei 路由（含模型列表）', ROUTES.every((p) => routes.has(p)), [...routes.keys()].join(','));
+ok('注册 5 条 ziwei 路由（含模型列表）', ROUTES.every((p) => routes.has(p)), [...routes.keys()].join(','));
 
 let r = await call(routes, '/ziwei/interpret', { method: 'POST', headers: { 'content-type': 'application/json' } });
 ok('无 cookie POST /ziwei/interpret → 401', r.statusCode === 401 && /未授权/.test(r.body), `${r.statusCode} ${r.body}`);
@@ -163,8 +163,8 @@ ok('合法 POST /ziwei/interpret 进入 handler 且未触发 LLM（空盘 → 40
   r.statusCode === 400 && /命盘内容为空/.test(r.body) && llmCalls.count === 0,
   `${r.statusCode} ${r.body} llmCalls=${llmCalls.count}`);
 
-r = await call(routes, '/ziwei/handoff', { method: 'POST', headers: { cookie: 'session=cookie', 'content-type': 'application/json' }, body: '{}' });
-ok('合法 POST /ziwei/handoff 进入 handler（空盘 → 400）', r.statusCode === 400 && /命盘内容为空/.test(r.body), `${r.statusCode} ${r.body}`);
+/* 2026-12-08（spec 2026-12-08_novice-feedback §3.1）：/ziwei/handoff 不再注册 */
+ok('/ziwei/handoff 不在路由表里', !routes.has('/ziwei/handoff'), [...routes.keys()].join(','));
 
 r = await call(routes, '/ziwei/version', { method: 'GET', body: '' });
 ok('无 cookie GET /ziwei/version → 401', r.statusCode === 401, `${r.statusCode} ${r.body}`);

@@ -44,6 +44,7 @@
 - 紫微师头部应只有：历史对话、新对话、放大 / 还原（并排时）、关闭。
 - store 不再有 `handoff`，`session` 里不再有 `handoff` 字段，面板不再请求 `/ziwei/handoff`。
 - Host 不再注册 `/ziwei/handoff`，`index.js` 不再导出 `handoffPrompt`。
+- `ziwei_context` 工具的说明和「还没有命盘上下文」的回答不再提「同步给会话」「交给会话」这两个已经不存在的按钮，改成请用户给生辰、调用 `ziwei_paipan`。`/ziwei/context` 路由和 `ziwei_context` 工具本身不动。
 
 ### 3.2 对话栏宽度
 

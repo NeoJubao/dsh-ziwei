@@ -4,7 +4,7 @@
  * 结构（80-assistant.js 渲染）：
  *   div.zp-as-mask                            只在中、窄档且面板打开时渲染；点了关闭
  *   aside.zp-assistant                        ASSISTANT；中、窄档下带 role=dialog aria-modal
- *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、在新会话里继续、关闭）
+ *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、关闭）
  *     div.zp-as-history[role=region]            历史对话列表：「历史对话」开着时换掉下面从对话区到输入区的几块
  *       div.zp-as-history-h > b + button.zp-btn.zp-sm（返回对话）
  *       ul.zp-as-chats > li.zp-as-chat（当前对话加 zp-now）

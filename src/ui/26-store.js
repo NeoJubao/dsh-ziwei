@@ -2,13 +2,12 @@
  *
  * DSH 切走面板会卸载组件，所以界面状态和正在跑的生成任务都放在这里（factory 闭包的模块级），组件只订阅。
  * 定义时不碰 DOM、window、定时器和 storage；createStore(deps) 拿到的就是它要用的全部外部依赖：
- *   { storage, fetch, now, engine, core, setTimeout, clearTimeout, openSession }
+ *   { storage, fetch, now, engine, core, setTimeout, clearTimeout }
  *   storage      和 localStorage 同接口（或返回它的函数），交给 createStorageApi
- *   fetch        /ziwei/interpret（SSE）和 /ziwei/handoff 都走它
+ *   fetch        /ziwei/interpret（SSE）、/ziwei/models、/ziwei/version 都走它
  *   now()        毫秒；"今天"、虚岁、记录时间都从它来
  *   engine/core  ZWEngine / ZWCore（排盘、命盘文字）
- *   setTimeout / clearTimeout   只用于提示自动消失和交接后的跳转重试；不给就不自动消失
- *   openSession(sessionId) → boolean   跳到新会话（外壳在 apply() 里提供；也可以之后用 configure 换）
+ *   setTimeout / clearTimeout   只用于提示自动消失；不给就不自动消失
  * getStore(deps?) 第一次调用时建默认实例（window.localStorage / window.fetch / window 的定时器），之后一直返回它。
  * 创建时做两件启动的事：清掉旧版的 API Key 残留；一次性导入 v5 的上次命盘和解读记录（spec §3.7）。
  *
@@ -20,7 +19,7 @@
  *               when: { y, m, d }, sel: 0–11, pat, pane: 'scope'|'pats'|'detail', panelOpen, focusId, introPlayed,
  *               onboarding（引导问答的状态，store 不解读）, quote: { label, text }|null,
  *               modelRetry（从错误条点「换个模型」时为真：模型弹层里换了模型就把那一问再问一次，弹层关掉时清掉）,
- *               toast: { text, error, action: { label, run }|null, key }|null, handoff: null|'working'|'done',
+ *               toast: { text, error, action: { label, run }|null, key }|null,
  *               asHistory（紫微师面板里正开着历史对话列表；界面自己的字段，换盘、关面板、回首页时收起）,
  *               drafts: { [命盘 key]: 草稿 }, readPos: { [命盘 key]: 阅读位置 } }   —— 草稿和阅读位置只在内存里
  *   readings  { [命盘 key]: { thread, chats, report, chatError, chatIssue, studioTab, name } }   第一次用到时从 storage 读。
@@ -59,11 +58,9 @@
  *   openChat(id) → boolean       把一条历史取出来作为当前对话；原来的当前对话有消息就先存进历史
  *   removeChat(id) → boolean     删一条历史（可撤销）。这三个都只动当前这张盘；前两个在任务跑着时返回 false
  *   stop(key?)        用户停止：保留已写的部分，可接着写
- *   handoff({ mode }?) → Promise<boolean>   在新会话里继续（v5 的 /ziwei/handoff），成功后交给 openSession
  *   checkVersion() → Promise<{ ok, current, latest, updateAvailable, reason }>   点「检查更新」时请求一次 /ziwei/version
  *   setModel({ provider, model } | null) → boolean（变了才是 true）   loadModels() → Promise<state.models>（打开模型弹层时读）
  *                                    session.lastModel 是最近一次回答实际用的模型（来自 SSE 的 start 帧）
- *   configure({ openSession })
  *   flush()           pagehide 时调用：正在写的报告按"中断、可接着写"落盘，对话存下已有的部分；任务不停
  *   abortAll()        插件卸载时调用：静默中止全部任务，各自按中断落盘
  * 任务属于命盘 key，不属于屏幕：换盘、回首页、组件卸载都不停它；增量写进那张盘的 readings，结束时落盘一次
@@ -77,9 +74,8 @@ const SAMPLE_ID = 'sample';
 const STORE_QUOTE_MAX = 600;
 const STORE_HISTORY_MAX = 20;
 const STORE_TOAST_MS = { plain: 3200, undo: 6000, action: 8000 };
-const STORE_HANDOFF_TRIES = 6;
 const STORE_PANES = ['scope', 'pats', 'detail'];
-const STORE_PROTECTED = ['view', 'chartId', 'tab', 'stage', 'when', 'sel', 'toast', 'handoff', 'drafts', 'readPos', 'lastModel'];
+const STORE_PROTECTED = ['view', 'chartId', 'tab', 'stage', 'when', 'sel', 'toast', 'drafts', 'readPos', 'lastModel'];
 
 function storeYmd(ms) {
   const dt = new Date(ms);
@@ -177,11 +173,6 @@ function buildInterpretBody(state) {
   return body;
 }
 
-function storeLastAnswer(thread) {
-  for (let i = thread.length - 1; i >= 0; i--) if (thread[i].role === 'assistant') return thread[i].content || '';
-  return '';
-}
-
 function createStore(deps) {
   const d = deps || {};
   const now = typeof d.now === 'function' ? d.now : function () { return Date.now(); };
@@ -190,7 +181,6 @@ function createStore(deps) {
   const fetchFn = typeof d.fetch === 'function' ? d.fetch : function () { return Promise.reject(new Error(t('aiFailed'))); };
   const later = typeof d.setTimeout === 'function' ? d.setTimeout : null;
   const cancelLater = typeof d.clearTimeout === 'function' ? d.clearTimeout : function () {};
-  let openSessionFn = typeof d.openSession === 'function' ? d.openSession : null;
   const api = createStorageApi(d.storage === undefined ? null : d.storage, { now: now });
 
   api.cleanupLegacy();
@@ -200,7 +190,6 @@ function createStore(deps) {
   const charts = {};          /* 命盘 key → 排盘结果（或 { error: true }） */
   const running = {};         /* 命盘 key → 进行中的任务 { kind, entry, handle, userStop, unload, snapshot } */
   const lastAsk = {};         /* 命盘 key → 最近一次提问 { baseLen, shown, question, scope }，给重试和续写用 */
-  const timers = [];
   let toastTimer = null;
   let toastWaiting = null;    /* 没人订阅（面板被卸载）时排的提示 { toast, ms }：等有人订阅了再开始计时 */
   let toastSeq = 0;
@@ -223,7 +212,7 @@ function createStore(deps) {
     session: {
       view: 'home', chartId: null, tab: 'natal', stage: 'board', when: todayOf(), sel: 0, pat: 0, pane: 'scope',
       panelOpen: false, focusId: startupFocus(), introPlayed: false, onboarding: null, quote: null, toast: null,
-      handoff: null, drafts: {}, readPos: {}, lastModel: null, asHistory: false
+      drafts: {}, readPos: {}, lastModel: null, asHistory: false
     },
     readings: {},
     jobs: {}
@@ -944,70 +933,6 @@ function createStore(deps) {
     return true;
   }
 
-  /* ---------------- 在新会话里继续（v5 handoffToSession） ---------------- */
-  function openWithRetry(sessionId) {
-    let tries = 0;
-    const go = function () {
-      tries += 1;
-      let opened = false;
-      try { opened = !!(openSessionFn && openSessionFn(sessionId)); } catch (e) { opened = false; }
-      if (opened) return;
-      if (tries < STORE_HANDOFF_TRIES && later) { timers.push(later(go, 350 * tries)); return; }
-      showToastRaw(t('handoffNoNav'), { error: true });
-    };
-    go();
-  }
-  function handoff(opts) {
-    const o = opts || {};
-    const entry = currentEntry();
-    const chart = entry ? chartOf(entry) : null;
-    const key = keyOf(entry);
-    if (!chart || running[key] || state.session.handoff === 'working') return Promise.resolve(false);
-    const r = readingRaw(key);
-    const hasReport = !!r.report && r.report.status === 'done' && !!r.report.text;
-    const mode = o.mode === 'report' ? 'report' : 'brief';
-    const input = readingInput(entry.input);
-    let chartText = '';
-    try { chartText = engine.chartText(chart); } catch (e) { chartText = ''; }
-    const payload = {
-      chartText: chartText,
-      fullText: chartContextText(chart, interpretPosition(chart, input, now()), core, engine),
-      name: input.name, place: input.place, occupation: input.occupation, gender: input.gender,
-      interpretation: mode === 'report' && hasReport ? r.report.text : storeLastAnswer(r.thread),
-      mode: mode
-    };
-    patchSessionRaw({ handoff: 'working' });
-    showToastRaw(t('handoffWorking'));
-    let p;
-    try {
-      p = Promise.resolve(fetchFn('/ziwei/handoff', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }));
-    } catch (e) {
-      p = Promise.reject(e);
-    }
-    return p.then(function (resp) {
-      return resp.json().then(function (j) { return { status: resp.status, j: j }; }, function () { return { status: resp.status, j: {} }; });
-    }).then(function (out) {
-      const j = out.j || {};
-      if (j.ok && j.sessionId) {
-        patchSessionRaw({ handoff: 'done' });
-        showToastRaw(t('handoffDone'));
-        if (later) timers.push(later(function () { if (state.session.handoff === 'done') patchSessionRaw({ handoff: null }); }, 3000));
-        openWithRetry(String(j.sessionId));
-        return true;
-      }
-      patchSessionRaw({ handoff: null });
-      showToastRaw(j.reason ? String(j.reason) : t('handoffFailedHttp', { status: out.status }), { error: true });
-      return false;
-    }, function (e) {
-      patchSessionRaw({ handoff: null });
-      showToastRaw(String((e && e.message) || e), { error: true });
-      return false;
-    });
-  }
   /* 检查更新：只在调用时请求一次 /ziwei/version，不缓存、不重试。总是 resolve：
      { ok, current, latest, updateAvailable }，请求失败或返回的不是 JSON 时是 { ok: false, reason } */
   function checkVersion() {
@@ -1070,10 +995,6 @@ function createStore(deps) {
     }).then(function (v) { modelsPending = null; return v; }, function (e) { modelsPending = null; throw e; });
     return modelsPending;
   }
-  function configure(patch) {
-    const p = patch || {};
-    if (typeof p.openSession === 'function') openSessionFn = p.openSession;
-  }
 
   /* ---------------- 生命周期 ---------------- */
   function flush() {
@@ -1096,7 +1017,6 @@ function createStore(deps) {
     });
     if (toastTimer !== null) { cancelLater(toastTimer); toastTimer = null; }
     toastWaiting = null;
-    while (timers.length) cancelLater(timers.pop());
     /* 定时器都停了：还挂着的提示不会再自己消失，一并清掉 */
     if (state.session.toast) patchSessionRaw({ toast: null });
   }
@@ -1154,23 +1074,21 @@ function createStore(deps) {
     continueReport: continueReport,
     regenerateReport: startReport,
     stop: stop,
-    handoff: handoff,
     checkVersion: checkVersion,
     setModel: setModel,
     loadModels: loadModels,
-    configure: configure,
     flush: flush,
     abortAll: abortAll
   };
 }
 
-/* 默认实例：第一次调用时才建（这时才碰 window）。deps 只在第一次生效，之后用 configure 改 openSession。 */
+/* 默认实例：第一次调用时才建（这时才碰 window）。deps 只在第一次生效。 */
 let zwDefaultStore = null;
 function getStore(deps) {
   if (zwDefaultStore) return zwDefaultStore;
   const base = {
     storage: browserLocalStorage, now: function () { return Date.now(); }, engine: E, core: null,
-    fetch: null, setTimeout: null, clearTimeout: null, openSession: null
+    fetch: null, setTimeout: null, clearTimeout: null
   };
   try {
     if (typeof window !== 'undefined') {

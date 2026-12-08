@@ -4,7 +4,7 @@
  *
  * ---------------- store ----------------
  * appStore() → store
- *   默认 store（26-store 的 getStore）。apply() 不建它：第一次有组件用到时才建，带上 apply() 给的 openSession。
+ *   默认 store（26-store 的 getStore）。apply() 不建它：第一次有组件用到时才建。
  *   组件里拿 store 调动作就用它（渲染里调用是纯的，只返回同一个实例）。
  * useStore(selector) → selector(state, store) 的值
  *   - 第一次渲染就返回当前值（不等 effect；自检的假 React 不跑 effect）。
@@ -23,7 +23,7 @@
  * ---------------- 部件 ----------------
  * Icon { name, size = 16 }
  *   svg.zp-icon（aria-hidden，线色随文字）。name 是 ICON_PATHS 的键（ZWUi.iconNames 列出全部）：
- *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat handoff
+ *   exit back close more list gear settings caret chevronLeft chevronRight chevronDown send stop sparkle newChat
  *   copy download export report quote refresh check history。新图标先加进表里再用。
  *
  * Seg { items, value, onChange(id), label, className?, region?, radio? }
@@ -83,11 +83,9 @@
  * ================================================================ */
 
 /* ---------------- store ---------------- */
-/* apply() 填 openSession；默认 store 第一次被用到时才建（getStore 只认第一次的 deps，之后 apply() 用 configure 换） */
-const zwStoreDeps = { openSession: null };
-
+/* 默认 store 第一次被用到时才建 */
 function appStore() {
-  return getStore(zwStoreDeps);
+  return getStore();
 }
 
 /* 选出来的值是否"一样"：Object.is；两边都是对象 / 数组时比一层 */
@@ -356,10 +354,6 @@ const ICON_PATHS = {
   ],
   newChat: [
     ['path', { d: 'M8 2.9v10.2M2.9 8h10.2' }]
-  ],
-  handoff: [
-    ['path', { d: 'M2.6 8h7.1M7 5l3.1 3L7 11' }],
-    ['path', { d: 'M12.4 3.2v9.6' }]
   ],
   quote: [
     ['path', { d: 'M3 3.4h10M3 6.2h10M3 9h6.4' }],

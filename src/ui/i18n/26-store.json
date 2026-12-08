@@ -22,9 +22,5 @@
   "libDeleted": ["已删除命盘", "Chart deleted"],
   "undo": ["撤销", "Undo"],
   "undoDone": ["已撤销", "Undone"],
-  "view": ["查看", "View"],
-  "handoffWorking": ["正在新建会话…", "Creating a session…"],
-  "handoffDone": ["已开新会话", "New session opened"],
-  "handoffNoNav": ["会话已创建，但界面没能自动跳过去。请在左侧会话列表里打开新会话继续。", "The session was created, but the view could not switch to it. Open it from the session list on the left."],
-  "handoffFailedHttp": ["没能打开新会话（HTTP {status}）", "Could not open a new session (HTTP {status})"]
+  "view": ["查看", "View"]
 }
