@@ -87,8 +87,8 @@
 - [x] `64-sheets.js`、文案
 
 ### 任务 11：夏令时，引擎（§3.7）
-- [ ] 断言（`verify.mjs`）：区间表对 Node 时区数据；`dstCheck`；等价于减 1 小时的盘；跨零点退一天；不传时逐字节不变；`chartText` 的一行；§3.7 表里的值
-- [ ] `src/engine-core.js`
+- [x] 断言（`verify/engine-dst.mjs`，由 `verify.mjs` 调用）：区间表对 Node 时区数据；`dstCheck`；等价于减 1 小时的盘；跨零点退一天；不传时逐字节不变；`chartText` 的一行；§3.7 表里的值
+- [x] `src/engine-core.js`
 
 ### 任务 12：夏令时，存储和 store（§3.8）
 - [ ] 断言（`ui-v6-storage.mjs`、`ui-v6-store.mjs`）：key 的 `|dst`；引擎输入带 `dst`

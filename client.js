@@ -168,6 +168,68 @@ function __ziweiBootstrapKernel() {
     var dt = new Date(Date.UTC(y, m - 1, d) + 86400000);
     return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
   }
+  /* ---------------- 夏令时（1986–1991） ----------------
+   * 这六年全国统一实行夏令时：每年开始日的钟表 02:00 拨到 03:00，结束日的 02:00 拨回 01:00。
+   * 表里是 [开始月, 开始日, 结束月, 结束日]，区间按钟表时间算、左闭右开；结束日 01:00–01:59
+   * 在钟表上出现两次，按夏令时算。和 IANA tzdb（Asia/Shanghai，Rule Shang）一致，
+   * verify/engine-dst.mjs 用 Node 自带的时区数据逐小时对账。
+   * 港澳台、1949 年以前的夏令时不在这里。 */
+  var DST_WINDOWS = {
+    1986: [5, 4, 9, 14], 1987: [4, 12, 9, 13], 1988: [4, 17, 9, 11],
+    1989: [4, 16, 9, 17], 1990: [4, 15, 9, 16], 1991: [4, 14, 9, 15]
+  };
+  function inDstWindow(y, m, d, hour) {
+    var w = DST_WINDOWS[y];
+    if (!w) return false;
+    var at = (m * 100 + d) * 100 + hour;
+    return at >= (w[0] * 100 + w[1]) * 100 + 2 && at < (w[2] * 100 + w[3]) * 100 + 2;
+  }
+  /* 这个生辰的钟点在不在夏令时区间里。在的话返回它对应的标准时间：
+   *   { clock: 'HH:MM', standard: 'HH:MM', dayShift: 0 | -1, input: 换成标准时间之后的排盘输入 }
+   * 不在、或者日期本身排不出来，返回 null。不看 settings.dst。 */
+  function dstStandard(input) {
+    if (!input) return null;
+    var hour = Math.min(23, Math.max(0, Math.floor(input.hour || 0)));
+    var minute = Math.min(59, Math.max(0, Math.floor(input.minute || 0)));
+    var lunarIn = input.calendar === 'lunar';
+    var sy = input.year, sm = input.month, sd = input.day;
+    if (lunarIn) {
+      var conv = lunar2solar(input.year, input.month, input.day, input.isLeapMonth);
+      if (!conv) return null;
+      sy = conv.y; sm = conv.m; sd = conv.d;
+    }
+    if (!DST_WINDOWS[sy] || !(sm >= 1 && sm <= 12) || !(sd >= 1 && sd <= solarDays(sy, sm))) return null;
+    if (!inDstWindow(sy, sm, sd, hour)) return null;
+    var std = {};
+    for (var k in input) if (Object.prototype.hasOwnProperty.call(input, k)) std[k] = input[k];
+    /* 换成标准时间的输入不再带 dst：它就是「直接填标准时间」的那份输入 */
+    if (input.settings) {
+      std.settings = {};
+      for (var s in input.settings) if (Object.prototype.hasOwnProperty.call(input.settings, s) && s !== 'dst') std.settings[s] = input.settings[s];
+    }
+    std.minute = minute;
+    var shift = 0;
+    if (hour >= 1) {
+      std.hour = hour - 1;
+    } else {
+      /* 零点段：标准时间是前一天的 23 点多。农历输入退到前一个农历日（可能是上个月的最后一天） */
+      shift = -1;
+      std.hour = 23;
+      var prev = new Date(Date.UTC(sy, sm - 1, sd) - 86400000);
+      var py = prev.getUTCFullYear(), pm = prev.getUTCMonth() + 1, pd = prev.getUTCDate();
+      if (lunarIn) {
+        var pl = solar2lunar(py, pm, pd);
+        std.year = pl.year; std.month = pl.month; std.day = pl.day; std.isLeapMonth = pl.isLeap;
+      } else {
+        std.year = py; std.month = pm; std.day = pd;
+      }
+    }
+    return { clock: pad2(hour) + ':' + pad2(minute), standard: pad2(std.hour) + ':' + pad2(minute), dayShift: shift, input: std };
+  }
+  function dstCheck(input) {
+    var r = dstStandard(input);
+    return r ? { clock: r.clock, standard: r.standard, dayShift: r.dayShift } : null;
+  }
   function totalDaysOfLunarMonth(lunar) {
     return lunar.isLeap ? leapDays(lunar.year) : monthDays(lunar.year, lunar.month);
   }
@@ -489,10 +551,21 @@ function __ziweiBootstrapKernel() {
    * 排盘
    * input: {
    *   calendar: 'solar'|'lunar', year, month, day, isLeapMonth?, hour, minute, gender: 'male'|'female',
-   *   settings?: { yearDivide: 'normal'|'exact', dayDivide: 'forward'|'current', fixLeap: bool }
+   *   settings?: { yearDivide: 'normal'|'exact', dayDivide: 'forward'|'current', fixLeap: bool, dst: true }
    * }
+   * settings.dst === true 且钟点落在 1986–1991 年的夏令时区间里：先换成标准时间（减 1 小时，
+   * 零点段退到前一天）再排。排出来的盘和直接填标准时间的那张逐字段相同，只多 meta.dst。
+   * 不是 true、或者不在区间里：和没有这个设置时一模一样。
    */
   function computeChart(input) {
+    if (input && input.settings && input.settings.dst === true) {
+      var dstStd = dstStandard(input);
+      if (dstStd) {
+        var dstChart = computeChart(dstStd.input);
+        if (!dstChart.error) dstChart.meta.dst = { clock: dstStd.clock, standard: dstStd.standard, dayShift: dstStd.dayShift };
+        return dstChart;
+      }
+    }
     var settings = {
       yearDivide: 'normal',
       /* 四柱月柱默认按节气（八字通行口径）；命宫/星曜仍按农历月，不受此设置影响 */
@@ -736,6 +809,10 @@ function __ziweiBootstrapKernel() {
     L.push('════ 紫微斗数命盘 ════');
     L.push('四柱: ' + chart.pillars.yearly + ' ' + chart.pillars.monthly + ' ' + chart.pillars.daily + ' ' + chart.pillars.hourly);
     L.push('农历: ' + chart.lunar.year + '年' + chart.lunarText + ' ' + chart.timeName);
+    if (chart.meta && chart.meta.dst) {
+      var ds = chart.meta.dst;
+      L.push('夏令时: 钟表 ' + ds.clock + ' → 标准时间 ' + (ds.dayShift < 0 ? '前一天 ' : '') + ds.standard + ' (1986–1991 年夏令时, 已减 1 小时)');
+    }
     if (chart.meta && chart.meta.solarCorrection) {
       var sc = chart.meta.solarCorrection;
       L.push('真太阳时: ' + sc.solarTime + ' (经度' + sc.longitude + '°E, 经度修正' + (sc.longitudeMinutes > 0 ? '+' : '') + sc.longitudeMinutes + '分, 均时差' + (sc.eotMinutes > 0 ? '+' : '') + sc.eotMinutes + '分)' + (sc.boundaryWarning ? ' ⚠ 时辰边界告警' : ''));
@@ -1140,6 +1217,7 @@ function __ziweiBootstrapKernel() {
 
   E.computeChart = computeChart;
   E.chartText = chartText;
+  E.dstCheck = dstCheck;
   E.computeHoroscope = computeHoroscope;
   E.decadalList = decadalList;
   E.yearlyForYear = yearlyForYear;

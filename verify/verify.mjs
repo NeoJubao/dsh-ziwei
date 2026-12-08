@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { EventEmitter } from 'node:events';
 import { resolveRunner, runnerMissingHint } from './runner-path.mjs';
+import checkEngineDst from './engine-dst.mjs';
 import { assembleClient, assembleSky, assembleUi, buildEngine, readPackageVersion } from '../build.mjs';
 import { fakeLocale, find, findByClass, loadBundle, makeCtx, manualTimers, memoryStorage, renderDeep, settle, streamFetch } from './client-harness.mjs';
 
@@ -176,6 +177,9 @@ ok('buildRequest(report): system 含 14 部分与自检清单', /鲲鹏报告/.t
   ok('导出的 PERSONA / SELFCHECK 没变（DSH 会话里的 agent 照旧核对经度）',
     /经度 ≠120° 必做/.test(core.SELFCHECK) && !/时间口径/.test(core.PERSONA) && !/时间口径/.test(core.SELFCHECK));
 }
+
+/* 夏令时（1986–1991）：区间表、dstCheck、对照用例、不开就逐字节不变（verify/engine-dst.mjs） */
+checkEngineDst(engine, ok, section);
 
 /* ================================================================== *
  * 2. host 插件
