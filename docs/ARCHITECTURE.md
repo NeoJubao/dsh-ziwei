@@ -15,8 +15,7 @@
 │    ├─ 系统提示词铁律                  （systemPrompt.section）          │
 │    ├─ /ziwei/interpret   SSE 解读     ┐                               │
 │    ├─ /ziwei/context     存盘上下文   ├─ ctx.inject(['webServer','llm'])│
-│    ├─ /ziwei/handoff     开会话       │  按需注册（可选服务）           │
-│    ├─ /ziwei/models      模型列表     │                               │
+│    ├─ /ziwei/models      模型列表     │  按需注册（可选服务）           │
 │    ├─ /ziwei/version     检查更新     │                               │
 │    └─ /ziwei/workspace   诊断         ┘                               │
 │         │                                                             │
@@ -74,7 +73,7 @@
 
 | 注册项 | 说明 |
 | --- | --- |
-| `ziwei_paipan` | 确定性排盘。只接原始四要素（日期 / 钟表时间 / 性别 / 经度），真太阳时校正与时辰索引在内部完成 |
+| `ziwei_paipan` | 确定性排盘。只接原始四要素（日期 / 钟表时间 / 性别 / 经度），真太阳时校正与时辰索引在内部完成。可选的 `dst: true` 按 1986–1991 年的夏令时先减 1 小时（2026-12-08 起；不传时输出不变） |
 | `ziwei_check` | 黄金用例四断言自检（工具损坏时必须停手，不带着坏工具出报告） |
 | `ziwei_templates` | 紫微师方法论（人设 / 九诀 / 鲲鹏 14 部分 / 红线 / 交付前自检） |
 | `ziwei_context` | 读取最近一次排好的命盘（进程级 `lastContext`：会话里 `ziwei_paipan` 排的，或 `/ziwei/context` 写进来的） |
@@ -126,6 +125,14 @@
   `scripts/release-pack.mjs` 会同步改写这个 id（以及 `cordis.patch.yml` 的 `name`）。
 - UI 只 `require('react')`（平台基线模块），不 `import` 任何 `@deepseek-ai/*` 客户端包。
 - 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数」。
+- 紫微师面板的宽度（ADR-0006）：宽档里和主区域并排，宽度是 CSS 变量 `--zp-as-w`，默认随面板变（30%，360–560），
+  左边缘可以拖，头部可以一键放大到 56%。根节点另有 `data-main`：主区域（顶栏、命盘页、报告页）自己的档位，
+  被面板挤窄时换成窄档排法。算法只有一处，`src/ui/20-util.js` 的 `asLayoutOf`；约定在 `docs/ui-contract/layout.md`。
+- 出生地：`src/ui/20-util.js` 的 `CITY_TABLE`（356 城：4 个直辖市、333 个地级单位、省直辖市、港澳和台湾六市）加 `src/ui/19-counties.js` 的
+  `COUNTY_TABLE`（2831 个县级单位的经度，0.1°）。后者是生成的文件，不手改：由 `scripts/build-county-table.mjs`
+  从民政部区划表、Wikidata 和 GeoNames 的原始文件生成（原始文件不入库，来源见 `THIRD_PARTY_NOTICES.md` §6、§7）。
+  `parseBirthplace` 认省、市、县的各种写法，重名的县返回候选；`citySuggest` 给输入框出候选。
+  查不到的名字只作出生地记录、不校正，不拦人。
 - 退出：`ctx.layout.selectPanel(null)` 返回会话。面板不替用户新建或切换 DSH 会话
   （`inject` 里的 `uiWorkspace` 是历史遗留，没有调用）。
 - 主题：颜色只走 `--dsw-alias-*` token；星曜/四化等内容色集中在插件级 `--zp-*` 变量。
@@ -138,7 +145,10 @@
   `ziwei-pro.chats.v1`（按命盘保存的历史对话，每张盘最多 20 条；2026-11-24 新增）、
   `ziwei-pro.autopen`、`ziwei-pro.showadj`、`ziwei-pro.sky`（首页 3D 星图）、`ziwei-pro.v6`（一次性导入的标记）。
   均只在本机浏览器，不上传。键和记录结构沿用 v5；v6 新增了 `sky`、`v6`、`theme`、`model` 和 `chats.v1`，
-  命盘库条目在不做真太阳时校正时多一个 `settings.trueSolar: false`。
+  2026-12-08 新增 `aswidth`、`aswide`（紫微师面板拖出来的宽度、是否放大；清除本机记录时不删）。
+  命盘库条目在不做真太阳时校正时多一个 `settings.trueSolar: false`；钟点落在 1986–1991 年夏令时区间里的条目
+  多一个 `settings.dst`（`true` 按夏令时校正，`false` 用户关掉；没有这个字段是之前排的盘，不校正）。
+  按夏令时校正的盘，命盘 key 末尾多一段 `|dst`，别的盘的 key 不变。
   **不存 API Key**；旧版本遗留的 `ziwei-workbench.apikey` 会在初始化时被清理。
 
 ## 4. 构建链（`build.mjs`）
@@ -178,6 +188,11 @@ node build.mjs
 
 排盘在浏览器内完成，不把生辰发到 Host；只有「解读」才把**命盘文本**
 （含出生四要素）发到本机 Host 路由。
+
+时间的换算顺序：钟表时间 →（`settings.dst === true` 且落在 1986–1991 年的夏令时区间里）减 1 小时成标准时间，
+零点段退到前一天 →（有经度、没选不校正）按经度和均时差换成真太阳时 → 定时辰。夏令时这一步是引擎
+`computeChart` 开头的一层：换成标准时间的输入之后走的是原来的全部步骤，只在结果上多一个 `meta.dst`；
+不带这个设置时输出逐字节不变。`ZWEngine.dstCheck(input)` 给界面判断一个生辰在不在区间里。
 
 ### 5.2 面板内解读（SSE）
 
@@ -225,7 +240,7 @@ node build.mjs
 
 | 组 | 脚本 | 覆盖 |
 | --- | --- | --- |
-| 1 | `verify/verify.mjs` | 引擎契约、黄金用例、host 注册/路由、客户端 bundle 可求值、产物新鲜度（逐字节）、chrome 避让 |
+| 1 | `verify/verify.mjs` | 引擎契约、黄金用例、host 注册/路由、客户端 bundle 可求值、产物新鲜度（逐字节）、chrome 避让；夏令时在 `verify/engine-dst.mjs`（区间表和 Node 的 `Asia/Shanghai` 逐小时对账、对照用例、不开时逐字节不变），由它调用 |
 | 2 | `verify/exports.mjs` | 宿主导出契约（`name` / `inject` / `apply`）、路由依赖走 `ctx.inject` |
 | 3 | `verify/routes-auth.mjs` | 路由方法 / `requestRejection` / owner-only / JSON 守卫 |
 | 4 | `verify/verify-tools.mjs` | 真实 `dsh-tools` 契约；无 DSH 环境时按退出码 3 显式跳过 |
@@ -233,7 +248,7 @@ node build.mjs
 | 6 | `verify/sse-hang.mjs` | SSE 超时解锁、max-tokens 不算 done、断连语义 |
 | 7 | `verify/pack.mjs` | `npm pack --dry-run` 打包完整性（运行时文件齐全、日志不进包） |
 | 8 | `verify/ui-contract.mjs` | 界面契约的可机械化检查（区域 / token / a11y，`scripts/audit-ui.mjs` 的包装；约定在 `docs/ui-contract/`） |
-| 9 | `verify/ui-v6.mjs` | v6 界面：内存里重拼 `client.js` 并核对与磁盘一致，再跑 `verify/ui-v6-*.mjs`（公共的装载工具和假 React 在 `verify/client-harness.mjs`） |
+| 9 | `verify/ui-v6.mjs` | v6 界面：内存里重拼 `client.js` 并核对与磁盘一致，再跑 `verify/ui-v6-*.mjs`（公共的装载工具和假 React 在 `verify/client-harness.mjs`）。县级经度表的完整性在 `ui-v6-counties.mjs` |
 
 ## 8. 已知限制
 
@@ -241,5 +256,7 @@ node build.mjs
   只看 `engines.dsh`，升级时可能需要发版。
 - UI 没有浏览器端自动化测试：`verify` 只做静态断言与假 DOM 可求值，**视觉与交互仍需人工复核**
   （见 CONTRIBUTING「UI 改动必须亲眼看」）。
+- 夏令时只管 1986–1991 年全国统一的那一段；港澳台、1949 年以前的夏令时和境外时区没有处理，境外出生地也查不到经度
+  （只作出生地记录，不校正）。条目里分不出当初填的是钟点还是时辰。
 - 命理内容属传统文化娱乐参考，不是现代科学结论；排盘数据含个人敏感信息，数据路径见
   `SECURITY.md`。

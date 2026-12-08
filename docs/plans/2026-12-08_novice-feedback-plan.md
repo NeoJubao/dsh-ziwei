@@ -105,9 +105,12 @@
 - [x] `index.js`
 
 ### 任务 15：收尾
-- [ ] `CHANGELOG.md`（未发布一节）、`ARCHITECTURE.md`
-- [ ] `node verify/pack.mjs`、`node scripts/audit-ui.mjs --profile v6`
-- [ ] 预览壳总走查；README「排盘口径」要补的两段改在工作区里，不提交
+- [x] `CHANGELOG.md`（未发布一节）、`ARCHITECTURE.md`（另外改了 `verify/client-harness.mjs` 里一句提到 `/ziwei/handoff` 的旧注释）
+- [x] `node verify/pack.mjs`（9 通过）、`node scripts/audit-ui.mjs --profile v6`（18 通过 / 0 警告 / 0 失败）
+- [x] 预览壳总走查（深色 1440、900；浅色 1950、1180、420）；README 改在工作区里，不提交
+  （除了「排盘口径」的两段，还去掉了「在新会话里继续」那一条，同步了出生城市、夏令时、本机存储清单和目录树）
+- [x] 走查里发现并修掉一处：中宫的生日行在盘面小的时候会把县级地名从中间断开（`fdffa79`）
+- 真实的 DSH 里没有打开过：界面和 Host 半的改动都只在预览壳和自检里验证，等 Neo 重启 DSH 后复核
 
 ## 审查重点
 

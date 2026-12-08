@@ -849,7 +849,7 @@ export function bootRuntime(client, { width = 1300, services = {}, now = Date.no
   const host = makeCtx(Object.assign({ layout }, services));
   plugin.apply(host.ctx);
   const S = loaded.win.ZWStore;
-  /* reply(url, init, n)：给不走 SSE 的路由（/ziwei/version、/ziwei/handoff）回固定的 JSON，见 streamFetch */
+  /* reply(url, init, n)：给不走 SSE 的路由（/ziwei/version）回固定的 JSON，见 streamFetch */
   const pipe = streamFetch({ reply });
   const mem = storage || memoryStorage();
   const store = S.getStore({ storage: mem, now: () => now, fetch: pipe, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout });
