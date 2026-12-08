@@ -69,10 +69,10 @@
 - [x] 预览壳：浅色和深色 × 1180 / 1440 / 1950 × 标准 / 放大；报告页并排；中档、窄档浮出
 
 ### 任务 7：县级数据（§3.3）
-- [ ] `THIRD_PARTY_NOTICES.md` 先补
-- [ ] `scripts/build-county-table.mjs`：读民政部表、Wikidata 导出、GeoNames 导出；三路比对；不一致的逐条看，写进脚本里的修正表
-- [ ] 断言（`ui-v6-counties.mjs`）：数量、范围、和地级的差、不重名、抽查值
-- [ ] 生成 `src/ui/19-counties.js`
+- [x] `THIRD_PARTY_NOTICES.md` 先补
+- [x] `scripts/build-county-table.mjs`：读民政部表、Wikidata 导出、GeoNames 导出；三路比对；不一致的逐条看，写进脚本里的修正表
+- [x] 断言（`ui-v6-counties.mjs`）：数量、范围、和地级的差、不重名、抽查值
+- [x] 生成 `src/ui/19-counties.js`
 
 ### 任务 8：出生地解析（§3.4）
 - [ ] 断言（`ui-v6-storage.mjs`）：§3.4 的用例，原有用例不变，`citySuggest`

@@ -225,6 +225,9 @@ const CITY_TABLE = {
     '台北': 121.6, '新北': 121.5, '桃园': 121.3, '台中': 120.7, '台南': 120.2, '高雄': 120.3
   }
 };
+/* 两张表原样挂出去，只给自检核对用（县级表 COUNTY_TABLE 在 19-counties，是生成的） */
+ZWUI.CITY_TABLE = CITY_TABLE;
+ZWUI.COUNTY_TABLE = COUNTY_TABLE;
 const CITY_PROVINCES = Object.keys(CITY_TABLE);
 const CITY_LON = {};
 const CITY_PROVINCE_OF = {};
