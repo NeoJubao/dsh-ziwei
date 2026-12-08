@@ -232,7 +232,7 @@ function ProApp(props) {
       inChart ? h('section', { key: 'chart', className: 'zp-chart', ref: chartRef },
         typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, mainProps)) : null,
         typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, mainProps)) : null) : null),
-    inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, viewProps)) : null,
+    inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, { tier: tier, theme: theme, layout: lay })) : null,
     app.sheet && typeof SheetHost === 'function' ? h(Boundary, { key: 'sheet' }, h(SheetHost, viewProps)) : null,
     app.modal === 'settings' && typeof SettingsModal === 'function'
       ? h(Boundary, { key: 'modal' }, h(SettingsModal, { tier: tier, theme: theme, actions: actions })) : null,

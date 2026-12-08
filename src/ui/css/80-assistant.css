@@ -4,6 +4,7 @@
  * 结构（80-assistant.js 渲染）：
  *   div.zp-as-mask                            只在中、窄档且面板打开时渲染；点了关闭
  *   aside.zp-assistant                        ASSISTANT；中、窄档下带 role=dialog aria-modal
+ *     div.zp-as-resizer[role=separator]         拖动条：只在并排时有，贴在左边缘。拖动中根节点带 zp-resizing
  *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、关闭）
  *     div.zp-as-history[role=region]            历史对话列表：「历史对话」开着时换掉下面从对话区到输入区的几块
  *       div.zp-as-history-h > b + button.zp-btn.zp-sm（返回对话）
@@ -56,6 +57,38 @@
   background: var(--zp-mask);
   animation: zp-fade 160ms ease-out both;
 }
+
+/* 拖动条：并排时贴在左边缘的 8px（在内容的 16px 留白里，不压任何控件）。平时看不见，
+   悬停、键盘聚焦、拖动时显一条 2px 的线。宽度本身不加过渡：拖的时候要跟手 */
+.zp-as-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.zp-as-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--zp-zi);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.zp-as-resizer:hover::after,
+.zp-as-resizer:focus-visible::after,
+.zp-root.zp-resizing .zp-as-resizer::after { opacity: 1 }
+.zp-root .zp-as-resizer:focus-visible { outline-offset: -2px }
+/* 拖动中：不选中文字，光标一路是左右箭头，盘面和对话里的控件不抢指针 */
+.zp-root.zp-resizing { cursor: col-resize; user-select: none }
+.zp-root.zp-resizing .zp-main,
+.zp-root.zp-resizing .zp-assistant > :not(.zp-as-resizer) { pointer-events: none }
 
 .zp-as-head {
   flex: none;

@@ -3091,6 +3091,8 @@ const DICT = {
     "asContext": "{name} · {cls}",
     "asContextPalace": "{name} · {cls} · {palace}",
     "asNewChat": "新对话",
+    "asResize": "调整紫微师面板的宽度",
+    "asResizeHint": "拖动调整宽度；双击恢复默认",
     "asHistory": "历史对话",
     "asHistoryBack": "返回对话",
     "asHistoryCurrent": "当前 · {n} 条",
@@ -3594,6 +3596,8 @@ const DICT = {
     "asContext": "{name} · {cls}",
     "asContextPalace": "{name} · {cls} · {palace}",
     "asNewChat": "New chat",
+    "asResize": "Resize the reader panel",
+    "asResizeHint": "Drag to resize; double-click to reset",
     "asHistory": "Past conversations",
     "asHistoryBack": "Back to chat",
     "asHistoryCurrent": "Current · {n} messages",
@@ -3730,6 +3734,7 @@ ZWUI.tierOf = tierOf;
              否则默认 = 面板的 30%，夹在 360–560，并给主区域留够两栏的 820
    min / max 可拖的范围：360 到「面板宽 − 440」（主区域最窄 440，用窄档排法）
    def       默认宽度（「恢复默认」之后的宽度）
+   total     面板宽（取整）
    wide      放大着（并排时才算）
    mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位
    不是宽档时 width / min / max / def 都是 0（浮出的宽度由样式定） */
@@ -3746,7 +3751,7 @@ function asWidthPrefOf(v) {
 ZWUI.asWidthPrefOf = asWidthPrefOf;
 function asLayoutOf(panelW, prefs, open) {
   const tier = tierOf(panelW);
-  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, wide: false, mainTier: tier };
+  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, total: Math.max(0, Math.round(panelW) || 0), wide: false, mainTier: tier };
   const p = prefs || {};
   const within = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
   const total = Math.round(panelW);
@@ -3757,7 +3762,7 @@ function asLayoutOf(panelW, prefs, open) {
   const enlarged = p.asWide === true;
   const width = enlarged ? within(Math.round(total * AS_W_WIDE_RATIO), min, max) : own === null ? def : within(own, min, max);
   const docked = !!open;
-  return { docked: docked, width: width, min: min, max: max, def: def, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
+  return { docked: docked, width: width, min: min, max: max, def: def, total: total, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
 }
 ZWUI.asLayoutOf = asLayoutOf;
 
@@ -9608,6 +9613,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  * 结构（80-assistant.js 渲染）：
  *   div.zp-as-mask                            只在中、窄档且面板打开时渲染；点了关闭
  *   aside.zp-assistant                        ASSISTANT；中、窄档下带 role=dialog aria-modal
+ *     div.zp-as-resizer[role=separator]         拖动条：只在并排时有，贴在左边缘。拖动中根节点带 zp-resizing
  *     header.zp-as-head > b, small, div.zp-as-actions（历史对话、新对话、关闭）
  *     div.zp-as-history[role=region]            历史对话列表：「历史对话」开着时换掉下面从对话区到输入区的几块
  *       div.zp-as-history-h > b + button.zp-btn.zp-sm（返回对话）
@@ -9660,6 +9666,38 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   background: var(--zp-mask);
   animation: zp-fade 160ms ease-out both;
 }
+
+/* 拖动条：并排时贴在左边缘的 8px（在内容的 16px 留白里，不压任何控件）。平时看不见，
+   悬停、键盘聚焦、拖动时显一条 2px 的线。宽度本身不加过渡：拖的时候要跟手 */
+.zp-as-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.zp-as-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--zp-zi);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.zp-as-resizer:hover::after,
+.zp-as-resizer:focus-visible::after,
+.zp-root.zp-resizing .zp-as-resizer::after { opacity: 1 }
+.zp-root .zp-as-resizer:focus-visible { outline-offset: -2px }
+/* 拖动中：不选中文字，光标一路是左右箭头，盘面和对话里的控件不抢指针 */
+.zp-root.zp-resizing { cursor: col-resize; user-select: none }
+.zp-root.zp-resizing .zp-main,
+.zp-root.zp-resizing .zp-assistant > :not(.zp-as-resizer) { pointer-events: none }
 
 .zp-as-head {
   flex: none;
@@ -13391,8 +13429,9 @@ function BoardLines() {
 /* ================================================================
  * 80-assistant：紫微师面板（T6）。结构和类名以 css/80-assistant.css 开头的注释为准。
  *
- * AssistantPanel { tier }   ProApp 只在命盘页渲染它（包在自己的错误边界里）；session.panelOpen 为假时什么都不渲染。
- *   宽档：并排的 aside.zp-assistant，不是浮层（没有 role=dialog、没有遮罩）。
+ * AssistantPanel { tier, layout }   ProApp 只在命盘页渲染它（包在自己的错误边界里）；session.panelOpen 为假时什么都不渲染。
+ *   layout 是 asLayoutOf 的结果（20-util）。
+ *   宽档：并排的 aside.zp-assistant，不是浮层（没有 role=dialog、没有遮罩）。左边缘有拖动条（AssistantResizer）。
  *   中、窄档：div.zp-as-mask（点了关）+ 同一个 aside，带 role=dialog、aria-modal、名字、焦点陷阱
  *   （useDialogFocus + trapTab）。Esc 由 ProApp 的根节点处理（它自己跳过输入法组字），这里不拦、不停止传播。
  *
@@ -13402,6 +13441,10 @@ function BoardLines() {
  * 订阅拆得很细：流式增量每秒换很多次 readings，只有对话区（AssistantThread）跟着重画；每条消息一个组件
  * （key = 序号），回答的 HTML 按正文 useMemo，所以一次增量只重新解析最后一条，前面几条的 { __html } 对象不变。
  * 头部、上下文行、输入框、速览选出来的值不随增量变，所以不跟着重渲染。
+ *   AssistantResizer    div.zp-as-resizer[role=separator]：只在并排时有。拖它调宽度（往左加宽），← → 每次 16px，
+ *                       Home / End 到下限 / 上限，Enter 或双击恢复默认。拖的过程只改根节点的 --zp-as-w（不经过 React，
+ *                       盘面不逐帧重渲染），松手时、或主区域跨过档位的那一下才写进偏好（prefs.asWidth）。
+ *                       拖过、按过键之后放大状态取消（prefs.asWide = false）
  *   AssistantHead       header.zp-as-head：紫微师、上下文行（AssistantContext）、历史对话 / 新对话 / 关闭
  *   AssistantHistory    这张盘的历史对话列表（spec 2026-11-24_chat-history）。头部的「历史对话」是开关（session.asHistory）：
  *                       开着时列表换掉对话区、错误条、引导问题、引用条和输入区，头部和免责声明留着。
@@ -13423,6 +13466,8 @@ const AS_TEXTAREA_MAX = 120;
 const AS_CHIP_CLIP = 60;
 const AS_BUBBLE_CLIP = 90;
 const AS_TITLE_CLIP = 40;
+/* 拖动条上按一次方向键改多少 */
+const AS_KEY_STEP = 16;
 /* 引用拼进问题的格式和 26-store 的 ask（也是 v5）一致：'【引用：' + 标签 + '】\n' + 内容 + '\n\n' + 问题。
    这是协议记号，不是界面文字，所以写成转义（60–90 的源码注释以外不放中文字面量）。 */
 const AS_QUOTE_OPEN = '\u3010\u5f15\u7528\uff1a';
@@ -13569,6 +13614,88 @@ function asComposerOf(s, store) {
   return { draft: store.draft(), job: job ? job.kind : '', quote: s.session.quote };
 }
 
+/* ---------------- 拖动条 ---------------- */
+function asWithin(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/* 用户定了一个宽度（null = 恢复默认）：放大状态一起取消 */
+function asSetWidth(store, w) {
+  store.setPref('asWidth', w);
+  store.setPref('asWide', false);
+}
+
+function AssistantResizer(props) {
+  const lay = props.layout;
+  const store = appStore();
+  /* 正在拖：{ id, x（按下时的 clientX）, from（按下时的宽度）, w（现在的宽度）, moved, tier（主区域现在的档位）, root } */
+  const drag = useRef(null);
+  /* 拖到一半面板没了（Esc、面板变窄成了浮出）：根节点上不能留着 zp-resizing；没松手的那一段不算数 */
+  useEffect(function () {
+    return function () {
+      const d = drag.current;
+      drag.current = null;
+      if (d && d.root && d.root.classList) d.root.classList.remove('zp-resizing');
+    };
+  }, []);
+  const finish = function (ev) {
+    const d = drag.current;
+    if (!d || (ev && ev.pointerId !== d.id)) return;
+    drag.current = null;
+    if (d.root && d.root.classList) d.root.classList.remove('zp-resizing');
+    try { if (ev && ev.currentTarget && ev.currentTarget.releasePointerCapture) ev.currentTarget.releasePointerCapture(d.id); } catch (e) { /* 已经放开了 */ }
+    if (d.moved) asSetWidth(store, d.w);
+  };
+  const onPointerDown = function (ev) {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    const el = ev.currentTarget;
+    const root = el && typeof el.closest === 'function' ? el.closest('.zp-root') : null;
+    if (!root) return;
+    /* 不让这一下开始选中文字 */
+    ev.preventDefault();
+    try { if (el.setPointerCapture) el.setPointerCapture(ev.pointerId); } catch (e) { /* 抓不住也能拖，只是指针出了把手就停 */ }
+    if (root.classList) root.classList.add('zp-resizing');
+    drag.current = { id: ev.pointerId, x: ev.clientX, from: lay.width, w: lay.width, moved: false, tier: lay.mainTier, root: root };
+  };
+  const onPointerMove = function (ev) {
+    const d = drag.current;
+    if (!d || ev.pointerId !== d.id) return;
+    /* 把手在面板的左边缘：往左是加宽 */
+    const w = asWithin(Math.round(d.from + (d.x - ev.clientX)), lay.min, lay.max);
+    if (w === d.w) return;
+    d.w = w;
+    d.moved = true;
+    const tier = tierOf(lay.total - w);
+    if (tier !== d.tier) {
+      /* 主区域跨档了：排法要换，这一下得让 React 知道 */
+      d.tier = tier;
+      asSetWidth(store, w);
+      return;
+    }
+    if (d.root.style && d.root.style.setProperty) d.root.style.setProperty('--zp-as-w', w + 'px');
+  };
+  const onKeyDown = function (ev) {
+    if (isComposingKey(ev)) return;
+    let w;
+    if (ev.key === 'ArrowLeft') w = lay.width + AS_KEY_STEP;
+    else if (ev.key === 'ArrowRight') w = lay.width - AS_KEY_STEP;
+    else if (ev.key === 'Home') w = lay.min;
+    else if (ev.key === 'End') w = lay.max;
+    else if (ev.key === 'Enter') w = null;
+    else return;
+    ev.preventDefault();
+    asSetWidth(store, w === null ? null : asWithin(w, lay.min, lay.max));
+  };
+  return h('div', {
+    className: 'zp-as-resizer', role: 'separator', 'aria-orientation': 'vertical', tabIndex: 0,
+    'aria-label': t('asResize'), title: t('asResizeHint'),
+    'aria-valuenow': lay.width, 'aria-valuemin': lay.min, 'aria-valuemax': lay.max,
+    onPointerDown: onPointerDown, onPointerMove: onPointerMove, onPointerUp: finish, onPointerCancel: finish,
+    onDoubleClick: function () { asSetWidth(store, null); },
+    onKeyDown: onKeyDown
+  });
+}
+
 /* ---------------- 面板 ---------------- */
 function AssistantPanel(props) {
   const open = useStore(asOpenOf);
@@ -13588,6 +13715,7 @@ function AssistantPanel(props) {
     'data-dsh-automatic-focus': floating ? '' : undefined, tabIndex: floating ? -1 : undefined,
     onKeyDown: floating ? asTrapKey : undefined
   },
+  !floating && props.layout && props.layout.docked ? h(AssistantResizer, { key: 'resizer', layout: props.layout }) : null,
   h(AssistantHead, { key: 'head', focusInput: focusInput }),
   /* 历史对话列表开着：它换掉中间这几块。回到对话时输入区重新挂上，自己把焦点拿回去（AssistantComposer 挂载时的 effect） */
   history ? h(AssistantHistory, { key: 'history' }) : null,
@@ -14874,7 +15002,7 @@ function ProApp(props) {
       inChart ? h('section', { key: 'chart', className: 'zp-chart', ref: chartRef },
         typeof ChartPage === 'function' ? h(Boundary, { key: 'board' }, h(ChartPage, mainProps)) : null,
         typeof ReportStage === 'function' ? h(Boundary, { key: 'report' }, h(ReportStage, mainProps)) : null) : null),
-    inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, viewProps)) : null,
+    inChart && typeof AssistantPanel === 'function' ? h(Boundary, { key: 'assistant' }, h(AssistantPanel, { tier: tier, theme: theme, layout: lay })) : null,
     app.sheet && typeof SheetHost === 'function' ? h(Boundary, { key: 'sheet' }, h(SheetHost, viewProps)) : null,
     app.modal === 'settings' && typeof SettingsModal === 'function'
       ? h(Boundary, { key: 'modal' }, h(SettingsModal, { tier: tier, theme: theme, actions: actions })) : null,

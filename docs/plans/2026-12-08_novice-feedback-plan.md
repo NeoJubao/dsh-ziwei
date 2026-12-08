@@ -60,8 +60,8 @@
 - [x] `layout.md` §4.1、§4.2
 
 ### 任务 5：拖动条（§3.2）
-- [ ] 断言：`separator` 的属性；键盘 ← → Home End Enter；拖动只改变量、松手写偏好；拖动后放大取消
-- [ ] `80-assistant.js`、`css/80-assistant.css`、文案
+- [x] 断言：`separator` 的属性；键盘 ← → Home End Enter；拖动只改变量、松手写偏好；拖动后放大取消
+- [x] `80-assistant.js`、`css/80-assistant.css`、文案
 
 ### 任务 6：放大 / 还原，行宽和字号（§3.2）
 - [ ] 断言：放大键只在并排时有；按下后宽度和名字；行宽封顶的类和容器查询在 CSS 里

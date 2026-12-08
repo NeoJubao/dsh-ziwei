@@ -431,7 +431,8 @@ export class FakeResizeObserver {
  *     releasePassive() 再放行，用来模拟"渲染之后、订阅之前"的空档
  *   - getDerivedStateFromError 的错误边界
  *   - 假 DOM：每个宿主元素一个节点（parentNode / contains / focus / querySelectorAll / classList / hidden →
- *     offsetParent / getBoundingClientRect 的宽度取 rt.width），document 的捕获监听；
+ *     offsetParent / getBoundingClientRect 的宽度取 rt.width / closest / style.setProperty（脚本直接写的内联样式，
+ *     和 React 的 style props 分开存）/ setPointerCapture），document 的捕获监听；
  *     事件按 React 的冒泡顺序调用 onX
  * rt：{ React, mount(el, opts), unmount(), flush(), tree()（只含宿主元素的树，节点在不可枚举的 .node 上）,
  *       fire(target, type, init) / click(target) / key(target, key, init), count(组件函数名) → 渲染次数,
@@ -441,7 +442,8 @@ const TEXT = '#text';
 const FRAG = '#frag';
 const HANDLERS = {
   click: 'onClick', keydown: 'onKeyDown', pointerdown: 'onPointerDown', focusout: 'onBlur', mousedown: 'onMouseDown',
-  scroll: 'onScroll', change: 'onChange', submit: 'onSubmit', mouseenter: 'onMouseEnter', mouseleave: 'onMouseLeave', focusin: 'onFocus'
+  scroll: 'onScroll', change: 'onChange', submit: 'onSubmit', mouseenter: 'onMouseEnter', mouseleave: 'onMouseLeave', focusin: 'onFocus',
+  pointermove: 'onPointerMove', pointerup: 'onPointerUp', pointercancel: 'onPointerCancel', dblclick: 'onDoubleClick'
 };
 
 export function makeRuntime() {
@@ -515,6 +517,20 @@ export function makeRuntime() {
       contains(o) { for (let n = o; n; n = n.parentNode) if (n === this) return true; return false; },
       querySelectorAll(sel) { const out = []; walk(this, (n) => { if (matches(n, sel)) out.push(n); }); return out; },
       querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      closest(sel) { for (let n = this; n && n.__inst; n = n.parentNode) if (matches(n, sel)) return n; return null; },
+      /* 脚本直接写的内联样式（拖动时改 CSS 变量）；React 的 style props 不经过这里 */
+      style: (() => {
+        const map = new Map();
+        return {
+          setProperty(k, v) { map.set(k, String(v)); },
+          getPropertyValue(k) { return map.has(k) ? map.get(k) : ''; },
+          removeProperty(k) { map.delete(k); }
+        };
+      })(),
+      __capture: new Set(),
+      setPointerCapture(id) { this.__capture.add(id); },
+      releasePointerCapture(id) { this.__capture.delete(id); },
+      hasPointerCapture(id) { return this.__capture.has(id); },
       getBoundingClientRect() { return { width: rt.width, height: 640, left: 0, top: 0, right: rt.width, bottom: 640, x: 0, y: 0 }; },
       /* 脚本直接写在节点上的属性（和 React props 分开存）；改的时候同步通知 FakeMutationObserver */
       __attrs: {}, __mo: new Set(),

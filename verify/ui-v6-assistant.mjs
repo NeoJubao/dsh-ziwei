@@ -33,6 +33,7 @@ const J = (v) => JSON.stringify(v);
 
 const ZH = {
   title: '紫微师',
+  resize: '调整紫微师面板的宽度',
   context: '甲 · 木三局 · 命宫 癸丑',
   l1: '想问什么，直接说。',
   quickHeads: ['命宫', '格局', '这十年', '今天'],
@@ -207,6 +208,100 @@ export default async function assistantChecks(t) {
       await open();
       rt.click(one(tree(), 'zp-as-mask'));
       eq(`${tier}：点遮罩关面板`, store.getState().session.panelOpen, false);
+      rt.unmount();
+    });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.2）：并排时可以拖左边缘调宽度。拖的过程只改根节点的 CSS 变量，
+     松手（或主区域跨档）时才写进 store，所以盘面不会逐帧重渲染 */
+  section('紫微师：拖动条');
+  await safe('拖动条', async () => {
+    mount(1300);
+    await open();
+    const rootEl = () => one(tree(), 'zp-root');
+    const bar = () => one(panel(), 'zp-as-resizer');
+    const asVar = () => { const st = attr(rootEl(), 'style'); return st ? st['--zp-as-w'] : undefined; };
+    const live = () => rootEl().node.style.getPropertyValue('--zp-as-w');
+    const prefs = () => [store.getState().prefs.asWidth, store.getState().prefs.asWide];
+    const b0 = bar();
+    eq('并排：aside 里有 div.zp-as-resizer[role=separator][aria-orientation=vertical]，可聚焦，有名字',
+      [b0 && b0.type, attr(b0, 'role'), attr(b0, 'aria-orientation'), attr(b0, 'tabIndex'), attr(b0, 'aria-label')],
+      ['div', 'separator', 'vertical', 0, ZH.resize]);
+    eq('aria-valuenow / min / max = 当前宽度 390、下限 360、上限 1300 − 440', [attr(b0, 'aria-valuenow'), attr(b0, 'aria-valuemin'), attr(b0, 'aria-valuemax')], [390, 360, 860]);
+    ok('拖动条是 aside 的第一个子节点（Tab 先到它）', !!b0 && classesOf(panel().children[0]).includes('zp-as-resizer'));
+
+    rt.key(bar(), 'ArrowLeft');
+    eq('←：加宽 16px，写进偏好', [prefs(), asVar(), attr(bar(), 'aria-valuenow')], [[406, false], '406px', 406]);
+    rt.key(bar(), 'ArrowRight'); rt.key(bar(), 'ArrowRight');
+    eq('→ 两次：收窄 32px', [prefs(), asVar()], [[374, false], '374px']);
+    rt.key(bar(), 'ArrowRight');
+    eq('再 →：到下限 360 为止', [prefs(), asVar()], [[360, false], '360px']);
+    rt.key(bar(), 'End');
+    eq('End：到上限 860；主区域 440 → 窄档排法', [prefs(), asVar(), attr(rootEl(), 'data-main')], [[860, false], '860px', 'narrow']);
+    rt.key(bar(), 'ArrowLeft');
+    eq('上限上再 ←：不动', prefs(), [860, false]);
+    rt.key(bar(), 'Home');
+    eq('Home：到下限 360', [prefs(), attr(rootEl(), 'data-main')], [[360, false], 'mid']);
+    const kEnter = rt.key(bar(), 'Enter');
+    eq('Enter：恢复默认（偏好清掉，宽度回到 390）', [prefs(), asVar(), kEnter.prevented], [[null, false], '390px', true]);
+    const kOther = rt.key(bar(), 'a');
+    eq('别的键不管', [prefs(), kOther.prevented], [[null, false], false]);
+    store.setPref('asWide', true); rt.flush();
+    rt.key(bar(), 'ArrowRight');
+    eq('放大着的时候按 →：从放大的宽度（728）收 16，放大取消', [prefs(), asVar()], [[712, false], '712px']);
+    rt.key(bar(), 'Enter');
+
+    /* 拖：把手在面板左边缘，往左是加宽 */
+    const appRenders = () => rt.count('ProApp');
+    const r0 = appRenders();
+    const down = rt.fire(bar(), 'pointerdown', { pointerId: 7, button: 0, clientX: 910 });
+    eq('按下：不选中文字（preventDefault）、抓住指针、根节点加 zp-resizing；还没动，什么都没写',
+      [down.prevented, bar().node.hasPointerCapture(7), rootEl().node.classList.contains('zp-resizing'), prefs()], [true, true, true, [null, false]]);
+    rt.fire(bar(), 'pointermove', { pointerId: 7, clientX: 860 });
+    eq('往左拖 50：只改根节点的 --zp-as-w（440px），偏好没动，ProApp 没有重渲染',
+      [live(), prefs(), appRenders() - r0], ['440px', [null, false], 0]);
+    rt.fire(bar(), 'pointermove', { pointerId: 7, clientX: 700 });
+    eq('再拖到 600：主区域 700 → 跨进窄档，这一下立刻写进偏好，命盘页换排法',
+      [prefs(), attr(rootEl(), 'data-main'), findByClass(tree(), 'zp-panes').length], [[600, false], 'narrow', 1]);
+    rt.fire(bar(), 'pointermove', { pointerId: 7, clientX: 100 });
+    eq('拖过头：停在上限 860', live(), '860px');
+    rt.fire(bar(), 'pointermove', { pointerId: 7, clientX: 760 });
+    const r1 = appRenders();
+    rt.fire(bar(), 'pointerup', { pointerId: 7, clientX: 760 });
+    eq('松手：最后的宽度（540）写进偏好，放开指针，zp-resizing 去掉',
+      [prefs(), asVar(), bar().node.hasPointerCapture(7), rootEl().node.classList.contains('zp-resizing')], [[540, false], '540px', false, false]);
+    ok('松手只引起一轮重渲染', appRenders() - r1 <= 2, String(appRenders() - r1));
+    rootEl().node.style.setProperty('--zp-as-w', 'untouched');
+    rt.fire(bar(), 'pointermove', { pointerId: 7, clientX: 300 });
+    eq('松手之后再动：不跟了（不写偏好，也不碰根节点的变量）', [prefs(), live()], [[540, false], 'untouched']);
+
+    rt.fire(bar(), 'pointerdown', { pointerId: 8, button: 0, clientX: 760 });
+    rt.fire(bar(), 'pointerup', { pointerId: 8, clientX: 760 });
+    eq('点一下没拖：偏好不变', prefs(), [540, false]);
+    rt.fire(bar(), 'pointerdown', { pointerId: 9, button: 2, clientX: 760 });
+    eq('右键按下：不进入拖动', [rootEl().node.classList.contains('zp-resizing'), bar().node.hasPointerCapture(9)], [false, false]);
+    store.setPref('asWide', true); rt.flush();
+    rt.fire(bar(), 'pointerdown', { pointerId: 10, button: 0, clientX: 572 });
+    rt.fire(bar(), 'pointermove', { pointerId: 10, clientX: 592 });
+    rt.fire(bar(), 'pointercancel', { pointerId: 10, clientX: 592 });
+    eq('放大着拖：从放大的宽度（728）起算，拖完放大取消；pointercancel 也按松手算', [prefs(), rootEl().node.classList.contains('zp-resizing')], [[708, false], false]);
+    rt.fire(bar(), 'dblclick', {});
+    eq('双击：恢复默认', [prefs(), asVar()], [[null, false], '390px']);
+    /* 拖到一半面板没了（Esc、换档）：根节点上不能留着 zp-resizing（它禁用了文字选择） */
+    const rootNode = rootEl().node;
+    rt.fire(bar(), 'pointerdown', { pointerId: 11, button: 0, clientX: 910 });
+    rt.fire(bar(), 'pointermove', { pointerId: 11, clientX: 880 });
+    store.setPanel(false); rt.flush();
+    eq('拖到一半关掉面板：zp-resizing 去掉，没松手的那一段不写偏好', [rootNode.classList.contains('zp-resizing'), prefs()], [false, [null, false]]);
+    rt.unmount();
+  });
+  for (const [tier, width] of [['中档', 900], ['窄档', 500]]) {
+    await safe(tier + '没有拖动条', async () => {
+      mount(width);
+      await open();
+      eq(`${tier}（浮出）：没有拖动条`, findByClass(tree(), 'zp-as-resizer').length, 0);
+      store.setPanel(false); rt.flush();
       rt.unmount();
     });
   }

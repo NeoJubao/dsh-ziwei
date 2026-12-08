@@ -20,6 +20,7 @@ ZWUI.tierOf = tierOf;
              否则默认 = 面板的 30%，夹在 360–560，并给主区域留够两栏的 820
    min / max 可拖的范围：360 到「面板宽 − 440」（主区域最窄 440，用窄档排法）
    def       默认宽度（「恢复默认」之后的宽度）
+   total     面板宽（取整）
    wide      放大着（并排时才算）
    mainTier  主区域（顶栏、命盘页、报告页）的档位：并排时按「面板宽 − 紫微师宽」算，否则就是整块面板的档位
    不是宽档时 width / min / max / def 都是 0（浮出的宽度由样式定） */
@@ -36,7 +37,7 @@ function asWidthPrefOf(v) {
 ZWUI.asWidthPrefOf = asWidthPrefOf;
 function asLayoutOf(panelW, prefs, open) {
   const tier = tierOf(panelW);
-  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, wide: false, mainTier: tier };
+  if (tier !== 'wide') return { docked: false, width: 0, min: 0, max: 0, def: 0, total: Math.max(0, Math.round(panelW) || 0), wide: false, mainTier: tier };
   const p = prefs || {};
   const within = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
   const total = Math.round(panelW);
@@ -47,7 +48,7 @@ function asLayoutOf(panelW, prefs, open) {
   const enlarged = p.asWide === true;
   const width = enlarged ? within(Math.round(total * AS_W_WIDE_RATIO), min, max) : own === null ? def : within(own, min, max);
   const docked = !!open;
-  return { docked: docked, width: width, min: min, max: max, def: def, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
+  return { docked: docked, width: width, min: min, max: max, def: def, total: total, wide: docked && enlarged, mainTier: docked ? tierOf(total - width) : tier };
 }
 ZWUI.asLayoutOf = asLayoutOf;
 

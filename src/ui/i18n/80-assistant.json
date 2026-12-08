@@ -3,6 +3,8 @@
   "asContext": ["{name} · {cls}", "{name} · {cls}"],
   "asContextPalace": ["{name} · {cls} · {palace}", "{name} · {cls} · {palace}"],
   "asNewChat": ["新对话", "New chat"],
+  "asResize": ["调整紫微师面板的宽度", "Resize the reader panel"],
+  "asResizeHint": ["拖动调整宽度；双击恢复默认", "Drag to resize; double-click to reset"],
   "asHistory": ["历史对话", "Past conversations"],
   "asHistoryBack": ["返回对话", "Back to chat"],
   "asHistoryCurrent": ["当前 · {n} 条", "Current · {n} messages"],
