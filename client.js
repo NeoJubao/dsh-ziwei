@@ -3182,6 +3182,10 @@ const DICT = {
     "chartFactSolarTime": "真太阳时",
     "chartFactUncorrected": "未校正",
     "chartFactSolarOff": "不校正",
+    "chartFactDst": "夏令时",
+    "chartFactDstOn": "已减 1 小时",
+    "chartFactDstOnTitle": "钟表 {clock}，按标准时间 {standard} 排",
+    "chartFactDstOffTitle": "出生时在实行夏令时，钟表快 1 小时。这张盘按钟表时间排，可以在「改生辰」里改成校正",
     "chartBoundaryWarn": "出生时间离两个时辰的交界很近，请确认钟表时间是否准确",
     "asTitle": "紫微师",
     "asContext": "{name} · {cls}",
@@ -3709,6 +3713,10 @@ const DICT = {
     "chartFactSolarTime": "True solar time",
     "chartFactUncorrected": "uncorrected",
     "chartFactSolarOff": "not corrected",
+    "chartFactDst": "Daylight saving",
+    "chartFactDstOn": "1 hour removed",
+    "chartFactDstOnTitle": "{clock} on the clock, charted as {standard} standard time",
+    "chartFactDstOffTitle": "Daylight saving time was in effect at birth, with clocks one hour ahead. This chart uses the clock time; you can turn the correction on under \"Edit birth\".",
     "chartBoundaryWarn": "The birth time is close to the boundary between two double-hours; please check the clock time",
     "asTitle": "Reader",
     "asContext": "{name} · {cls}",
@@ -8325,12 +8333,16 @@ const ZWREPORT = (function () {
   }
   function solarLineOf(c) {
     const sc = c.meta && c.meta.solarCorrection;
+    /* 按夏令时校正的盘（1986–1991）：排盘用的是标准时间，日期和钟点都是标准时间的，这里注明钟表上是几点 */
+    const ds = c.meta && c.meta.dst;
+    const dstNote = ds ? '钟表' + (ds.dayShift < 0 ? '次日' : '') + ' ' + ds.clock + ' 已按夏令时减 1 小时' : '';
     if (sc) {
       const lon = Number(sc.longitude);
-      return c.solarDate + ' ' + sc.solarTime + '（真太阳时，' + (lon < 0 ? '西经 ' + Math.abs(lon) : '东经 ' + sc.longitude) + '°）';
+      return c.solarDate + ' ' + sc.solarTime + '（真太阳时，' + (lon < 0 ? '西经 ' + Math.abs(lon) : '东经 ' + sc.longitude) + '°' + (dstNote ? '；' + dstNote : '') + '）';
     }
     const m = c.meta || {};
     const clock = typeof m.hour === 'number' ? ' ' + pad2(m.hour) + ':' + pad2(m.minute || 0) : '';
+    if (dstNote) return c.solarDate + clock + '（标准时间；' + dstNote + '）';
     return c.solarDate + clock + '（按钟表时间）';
   }
   const DISCLAIMER = '本报告基于中华传统文化（紫微斗数）体系生成，非现代科学结论，仅供参考，不构成医疗 / 法律 / 金融 / 婚姻等专业领域的决策依据。';
@@ -14336,6 +14348,17 @@ function BoardCenter() {
     h('span', null, t('chartFactSolarTime'), ' ', h('b', null, sc && sc.solarTime ? sc.solarTime
       : t(input.settings && input.settings.trueSolar === false ? 'chartFactSolarOff' : 'chartFactUncorrected')))
   ];
+  /* 夏令时（1986–1991）：钟点在区间里的盘才有这一项。校正了写「已减 1 小时」；没校正的，用户关掉的写「不校正」，
+     老条目（没有 settings.dst）写「未校正」，title 里说可以去「改生辰」里打开 */
+  const dstMeta = chart.meta ? chart.meta.dst : null;
+  if (dstMeta) {
+    facts.push(h('span', {
+      title: t('chartFactDstOnTitle', { clock: dstMeta.clock, standard: dstMeta.dayShift < 0 ? t('obDstPrevDay', { time: dstMeta.standard }) : dstMeta.standard })
+    }, t('chartFactDst'), ' ', h('b', null, t('chartFactDstOn'))));
+  } else if (dstCheckOf(input)) {
+    facts.push(h('span', { title: t('chartFactDstOffTitle') }, t('chartFactDst'), ' ',
+      h('b', null, t(input.settings && input.settings.dst === false ? 'chartFactSolarOff' : 'chartFactUncorrected'))));
+  }
   if (scope) facts.push(h('span', null, scopeTabName(m.tab), ' ', h('b', null, scope.stem + scope.branch)));
   /* 字都放在一块牌子（div.zp-plate）上：三方四正的连线从牌子下面穿过，不压在字上 */
   return h('div', { className: 'zp-center' },

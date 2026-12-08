@@ -297,6 +297,21 @@ export default async function report(t) {
   ok('命盘页：基本信息（阳男、真太阳时）+ 12 个宫格 + 中宫',
     count(doc, 'class="zr-cell"') === 12 && count(doc, 'class="zr-center"') === 1 && doc.includes('阳男') &&
     doc.includes('1992-05-03 08:37（真太阳时，东经 105.97°）'));
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.8）：按夏令时校正的盘，「公历」那一行写明钟表时间已经减了 1 小时。
+     黄金用例的合成变体 1988-07-10，男。排盘用的是标准时间，meta.hour 也是标准时间，不能再叫「按钟表时间」 */
+  {
+    const dstChart = (hour, minute, longitude) => {
+      const input = { calendar: 'solar', year: 1988, month: 7, day: 10, hour, minute, gender: 'male', settings: { dst: true } };
+      if (longitude != null) input.longitude = longitude;
+      return win.ZWEngine.computeChart(input);
+    };
+    const line = (c) => (/<span>公历<\/span>([^<]*)<\/div>/.exec(R.buildReportHtml({ chart: c, name: '甲', gender: 'male' }, SAMPLE_MD)) || [])[1];
+    ok('按夏令时校正 + 真太阳时：公历一行写两样', line(dstChart(10, 30, 105.97)) === '1988-07-10 08:29（真太阳时，东经 105.97°；钟表 10:30 已按夏令时减 1 小时）', line(dstChart(10, 30, 105.97)));
+    ok('按夏令时校正、没有经度：写「标准时间」，不叫「按钟表时间」', line(dstChart(10, 30)) === '1988-07-10 09:30（标准时间；钟表 10:30 已按夏令时减 1 小时）', line(dstChart(10, 30)));
+    ok('零点段：日期是标准时间的那一天，钟表时间注明是次日', line(dstChart(0, 30)) === '1988-07-09 23:30（标准时间；钟表次日 00:30 已按夏令时减 1 小时）', line(dstChart(0, 30)));
+    const plain = win.ZWEngine.computeChart({ calendar: 'solar', year: 1988, month: 7, day: 10, hour: 10, minute: 30, gender: 'male' });
+    ok('没校正的盘：还是「按钟表时间」', line(plain) === '1988-07-10 10:30（按钟表时间）', line(plain));
+  }
   ok('目录：链到每个有标题的部分', ['zr-s1', 'zr-s2', 'zr-s3'].every((id) => doc.includes('href="#' + id + '"')) && /class="zr-toc"/.test(doc));
   ok('正文的四个部分都在', ['zr-s0', 'zr-s1', 'zr-s2', 'zr-s3'].every((id) => doc.includes('id="' + id + '"')));
   ok('落款沿用 v5：LifeView、紫微师 · 金聚｜道商意象紫微九诀、微信、人生画板 · 日期',

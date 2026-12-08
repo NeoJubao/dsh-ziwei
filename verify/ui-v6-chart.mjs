@@ -244,6 +244,34 @@ async function deepChecks(t, ok, eq, section) {
     store.dismissToast();
     eq('回到黄金用例：还是校正后的 08:37', facts(page())[3], '真太阳时 08:37');
   }
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.8）：1986–1991 年的夏令时。黄金用例的合成变体 1988-07-10 10:30 男 经度 105.97。
+     按夏令时校正的盘写「已减 1 小时」；钟点在区间里而没校正的，用户关掉的写「不校正」，老条目（没有这个字段）写「未校正」，
+     这两种的 title 里说可以在「改生辰」里打开。区间外的盘没有这一项。 */
+  {
+    const SUMMER = Object.assign({}, GOLDEN, { year: 1988, month: 7, day: 10, hour: 10, minute: 30 });
+    const dstOf = (v) => Object.assign({}, SUMMER, { settings: Object.assign({}, SUMMER.settings, { dst: v }) });
+    const factOf = (input, name) => {
+      const e = store.addChart(input, name);
+      store.openChart(e.id);
+      const p = page();
+      const row = kidsOf(first(centerOf(p), 'zp-facts'));
+      const out = { facts: row.map(text), title: attr(row[4], 'title'), birth: text(first(centerOf(p), 'zp-birth')) };
+      store.openChart(entry.id);
+      store.removeChart(e.id);
+      store.dismissToast();
+      return out;
+    };
+    const on = factOf(dstOf(true), '丙');
+    eq('按夏令时校正的盘：底数多一项「夏令时 已减 1 小时」，排在真太阳时后面；生日行是校正后的时辰',
+      [on.facts.slice(3), on.title, on.birth], [['真太阳时 08:29', '夏令时 已减 1 小时'], '钟表 10:30，按标准时间 09:30 排', '1988.07.10 · 农历五月廿七 · 辰时']);
+    const off = factOf(dstOf(false), '丁');
+    eq('用户关掉的盘：写「不校正」，title 说怎么打开', [off.facts.slice(3), off.title],
+      [['真太阳时 09:29', '夏令时 不校正'], '出生时在实行夏令时，钟表快 1 小时。这张盘按钟表时间排，可以在「改生辰」里改成校正']);
+    const old = factOf(SUMMER, '戊');
+    eq('老条目（没有 dst 字段）：写「未校正」，title 一样', [old.facts.slice(3), old.title],
+      [['真太阳时 09:29', '夏令时 未校正'], '出生时在实行夏令时，钟表快 1 小时。这张盘按钟表时间排，可以在「改生辰」里改成校正']);
+    eq('区间外的盘（黄金用例）：没有夏令时这一项', facts(page()), ['木三局 · 阳男', '命主 巨门 · 身主 天梁', '起运 3 岁', '真太阳时 08:37']);
+  }
 
   /* ---------- 时间卡（本命） ---------- */
   const sc0 = scopeCard(tree);

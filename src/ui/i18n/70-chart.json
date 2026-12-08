@@ -53,5 +53,9 @@
   "chartFactSolarTime": ["真太阳时", "True solar time"],
   "chartFactUncorrected": ["未校正", "uncorrected"],
   "chartFactSolarOff": ["不校正", "not corrected"],
+  "chartFactDst": ["夏令时", "Daylight saving"],
+  "chartFactDstOn": ["已减 1 小时", "1 hour removed"],
+  "chartFactDstOnTitle": ["钟表 {clock}，按标准时间 {standard} 排", "{clock} on the clock, charted as {standard} standard time"],
+  "chartFactDstOffTitle": ["出生时在实行夏令时，钟表快 1 小时。这张盘按钟表时间排，可以在「改生辰」里改成校正", "Daylight saving time was in effect at birth, with clocks one hour ahead. This chart uses the clock time; you can turn the correction on under \"Edit birth\"."],
   "chartBoundaryWarn": ["出生时间离两个时辰的交界很近，请确认钟表时间是否准确", "The birth time is close to the boundary between two double-hours; please check the clock time"]
 }

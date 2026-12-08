@@ -534,6 +534,17 @@ function BoardCenter() {
     h('span', null, t('chartFactSolarTime'), ' ', h('b', null, sc && sc.solarTime ? sc.solarTime
       : t(input.settings && input.settings.trueSolar === false ? 'chartFactSolarOff' : 'chartFactUncorrected')))
   ];
+  /* 夏令时（1986–1991）：钟点在区间里的盘才有这一项。校正了写「已减 1 小时」；没校正的，用户关掉的写「不校正」，
+     老条目（没有 settings.dst）写「未校正」，title 里说可以去「改生辰」里打开 */
+  const dstMeta = chart.meta ? chart.meta.dst : null;
+  if (dstMeta) {
+    facts.push(h('span', {
+      title: t('chartFactDstOnTitle', { clock: dstMeta.clock, standard: dstMeta.dayShift < 0 ? t('obDstPrevDay', { time: dstMeta.standard }) : dstMeta.standard })
+    }, t('chartFactDst'), ' ', h('b', null, t('chartFactDstOn'))));
+  } else if (dstCheckOf(input)) {
+    facts.push(h('span', { title: t('chartFactDstOffTitle') }, t('chartFactDst'), ' ',
+      h('b', null, t(input.settings && input.settings.dst === false ? 'chartFactSolarOff' : 'chartFactUncorrected'))));
+  }
   if (scope) facts.push(h('span', null, scopeTabName(m.tab), ' ', h('b', null, scope.stem + scope.branch)));
   /* 字都放在一块牌子（div.zp-plate）上：三方四正的连线从牌子下面穿过，不压在字上 */
   return h('div', { className: 'zp-center' },

@@ -399,12 +399,16 @@ const ZWREPORT = (function () {
   }
   function solarLineOf(c) {
     const sc = c.meta && c.meta.solarCorrection;
+    /* 按夏令时校正的盘（1986–1991）：排盘用的是标准时间，日期和钟点都是标准时间的，这里注明钟表上是几点 */
+    const ds = c.meta && c.meta.dst;
+    const dstNote = ds ? '钟表' + (ds.dayShift < 0 ? '次日' : '') + ' ' + ds.clock + ' 已按夏令时减 1 小时' : '';
     if (sc) {
       const lon = Number(sc.longitude);
-      return c.solarDate + ' ' + sc.solarTime + '（真太阳时，' + (lon < 0 ? '西经 ' + Math.abs(lon) : '东经 ' + sc.longitude) + '°）';
+      return c.solarDate + ' ' + sc.solarTime + '（真太阳时，' + (lon < 0 ? '西经 ' + Math.abs(lon) : '东经 ' + sc.longitude) + '°' + (dstNote ? '；' + dstNote : '') + '）';
     }
     const m = c.meta || {};
     const clock = typeof m.hour === 'number' ? ' ' + pad2(m.hour) + ':' + pad2(m.minute || 0) : '';
+    if (dstNote) return c.solarDate + clock + '（标准时间；' + dstNote + '）';
     return c.solarDate + clock + '（按钟表时间）';
   }
   const DISCLAIMER = '本报告基于中华传统文化（紫微斗数）体系生成，非现代科学结论，仅供参考，不构成医疗 / 法律 / 金融 / 婚姻等专业领域的决策依据。';
