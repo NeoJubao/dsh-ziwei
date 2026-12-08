@@ -27,7 +27,7 @@
  *             div.zp-minors > span.zp-good | span.zp-bad
  *             div.zp-adj                      杂曜（开关打开时）
  *             div.zp-cell-foot > span.zp-dec, span.zp-gods
- *           div.zp-center > div.zp-plate > div.zp-nm（i.zp-orb + 称呼）, div.zp-birth, div.zp-pillars > span（+ small）,
+ *           div.zp-center > div.zp-plate > div.zp-nm（i.zp-orb + 称呼）, div.zp-birth > span（一段一个）, div.zp-pillars > span（+ small）,
  *             div.zp-facts > span, p.zp-warn, div.zp-cpats（中宫里的格局：div.zp-pat-chips + p.zp-pat-desc）
  *           svg.zp-lines                      三方四正连线；位置没变不重画，没换宫不描线（加 zp-still）
  *     div.zp-rbody                            报告舞台，见 86-reportview.css
@@ -514,6 +514,8 @@
   font-size: clamp(10.5px, 1.6cqw, 12px);
   line-height: 1.5;
 }
+/* 放不下时整段换到下一行，不从地名中间断开；比一行还长的段（很长的自治县名）才在段内换行 */
+.zp-birth span { display: inline-block }
 .zp-pillars { display: flex; gap: 6px }
 .zp-pillars span {
   display: grid;

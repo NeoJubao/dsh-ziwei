@@ -526,6 +526,12 @@ function BoardCenter() {
   const sc = chart.meta ? chart.meta.solarCorrection : null;
   const birth = [String(chart.solarDate || '').replace(/-/g, '.'), t('chartLunarDate', { date: ZWREPORT.lunarOf(chart) }), chart.timeName];
   if (input.place) birth.push(String(input.place));
+  /* 一段一个 span（样式里是 inline-block），分隔点跟着前一段：换行只在段与段之间，县级的长地名不会被拆开 */
+  const birthParts = [];
+  birth.forEach(function (seg, i) {
+    if (i) birthParts.push(' ');
+    birthParts.push(h('span', { key: i }, i < birth.length - 1 ? seg + ' ·' : seg));
+  });
   const facts = [
     h('span', null, h('b', null, chart.fiveElementsClass), ' · ', t(chartYinYangKey(chart))),
     h('span', null, t('chartFactSoulMaster'), ' ', h('b', null, chart.soulMaster), ' · ', t('chartFactBodyMaster'), ' ', h('b', null, chart.bodyMaster)),
@@ -552,7 +558,7 @@ function BoardCenter() {
       h('div', { className: 'zp-nm' },
         h('i', { className: 'zp-orb', 'aria-hidden': true, style: chartStarStyle(soulStars(chart).names[0]) }),
         String(m.entry.name || '') || t('headUnnamed')),
-      h('div', { className: 'zp-birth' }, birth.join(' · ')),
+      chartEl('div', { className: 'zp-birth' }, birthParts),
       chartEl('div', { className: 'zp-pillars', role: 'group', 'aria-label': t('chartPillars') }, CHART_PILLARS.map(function (k) {
         return h('span', null, chart.pillars[k[0]], h('small', null, t(k[1])));
       })),

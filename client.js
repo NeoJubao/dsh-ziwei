@@ -9804,7 +9804,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  *             div.zp-minors > span.zp-good | span.zp-bad
  *             div.zp-adj                      杂曜（开关打开时）
  *             div.zp-cell-foot > span.zp-dec, span.zp-gods
- *           div.zp-center > div.zp-plate > div.zp-nm（i.zp-orb + 称呼）, div.zp-birth, div.zp-pillars > span（+ small）,
+ *           div.zp-center > div.zp-plate > div.zp-nm（i.zp-orb + 称呼）, div.zp-birth > span（一段一个）, div.zp-pillars > span（+ small）,
  *             div.zp-facts > span, p.zp-warn, div.zp-cpats（中宫里的格局：div.zp-pat-chips + p.zp-pat-desc）
  *           svg.zp-lines                      三方四正连线；位置没变不重画，没换宫不描线（加 zp-still）
  *     div.zp-rbody                            报告舞台，见 86-reportview.css
@@ -10291,6 +10291,8 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   font-size: clamp(10.5px, 1.6cqw, 12px);
   line-height: 1.5;
 }
+/* 放不下时整段换到下一行，不从地名中间断开；比一行还长的段（很长的自治县名）才在段内换行 */
+.zp-birth span { display: inline-block }
 .zp-pillars { display: flex; gap: 6px }
 .zp-pillars span {
   display: grid;
@@ -14340,6 +14342,12 @@ function BoardCenter() {
   const sc = chart.meta ? chart.meta.solarCorrection : null;
   const birth = [String(chart.solarDate || '').replace(/-/g, '.'), t('chartLunarDate', { date: ZWREPORT.lunarOf(chart) }), chart.timeName];
   if (input.place) birth.push(String(input.place));
+  /* 一段一个 span（样式里是 inline-block），分隔点跟着前一段：换行只在段与段之间，县级的长地名不会被拆开 */
+  const birthParts = [];
+  birth.forEach(function (seg, i) {
+    if (i) birthParts.push(' ');
+    birthParts.push(h('span', { key: i }, i < birth.length - 1 ? seg + ' ·' : seg));
+  });
   const facts = [
     h('span', null, h('b', null, chart.fiveElementsClass), ' · ', t(chartYinYangKey(chart))),
     h('span', null, t('chartFactSoulMaster'), ' ', h('b', null, chart.soulMaster), ' · ', t('chartFactBodyMaster'), ' ', h('b', null, chart.bodyMaster)),
@@ -14366,7 +14374,7 @@ function BoardCenter() {
       h('div', { className: 'zp-nm' },
         h('i', { className: 'zp-orb', 'aria-hidden': true, style: chartStarStyle(soulStars(chart).names[0]) }),
         String(m.entry.name || '') || t('headUnnamed')),
-      h('div', { className: 'zp-birth' }, birth.join(' · ')),
+      chartEl('div', { className: 'zp-birth' }, birthParts),
       chartEl('div', { className: 'zp-pillars', role: 'group', 'aria-label': t('chartPillars') }, CHART_PILLARS.map(function (k) {
         return h('span', null, chart.pillars[k[0]], h('small', null, t(k[1])));
       })),

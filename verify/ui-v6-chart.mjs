@@ -217,6 +217,10 @@ async function deepChecks(t, ok, eq, section) {
   eq('中宫：字都在一块牌子（div.zp-plate）上，连线从它下面穿过。牌子里是称呼（带命宫主星颜色的小星球）、生日行、四柱、底数、格局；没有时辰边界告警',
     [kidsOf(center).map((n) => classesOf(n).join('.')), kidsOf(first(center, 'zp-plate')).map((n) => classesOf(n).join('.')), text(first(center, 'zp-nm')), attr(first(center, 'zp-orb'), 'style'), text(first(center, 'zp-birth'))],
     [['zp-plate'], ['zp-nm', 'zp-birth', 'zp-pillars', 'zp-facts', 'zp-cpats'], '甲', { '--zp-c': 'var(--zp-s2)' }, '1992.05.03 · 农历四月初一 · 辰时']);
+  /* 2026-12-08：出生地认到县级以后地名变长（南京鼓楼区），盘面小的时候会从地名中间断开、最后一个字单独掉到下一行 */
+  eq('中宫的生日行：一段一个 span，分隔点跟着前一段；整行的字不变',
+    [kidsOf(first(center, 'zp-birth')).map((n) => [n.type, text(n)]), text(first(center, 'zp-birth'))],
+    [[['span', '1992.05.03 ·'], ['span', '农历四月初一 ·'], ['span', '辰时']], '1992.05.03 · 农历四月初一 · 辰时']);
   eq('四柱：四个 span（干支 + small 年月日时），容器有名字', [kidsOf(first(center, 'zp-pillars')).map((n) => [text(n), text(find(n, (x) => x.type === 'small')[0])]), attr(first(center, 'zp-pillars'), 'aria-label')],
     [[['壬申年', '年'], ['甲辰月', '月'], ['己卯日', '日'], ['戊辰时', '时']], '四柱']);
   const facts = (tr) => kidsOf(first(centerOf(tr), 'zp-facts')).map(text);
@@ -803,5 +807,7 @@ async function sourceChecks(t, ok, eq, section) {
   const STILL = /\.zp-(?:cell|card|scope|pats|detail|board|center|side|body|star|pat|step|mut|strip|strip-cell|now-row|plate|cpats|fly)(?![\w-])/;
   const bad = rules.filter(([sel, body]) => STILL.test(sel) && /(^|[;\s])animation(-name)?\s*:/.test(body)).map(([sel]) => sel);
   eq('样式：宫格、卡片、盘面、中宫、左栏的规则里没有 animation（选宫、切页签不重放任何东西）', bad, []);
+  eq('样式：生日行的每一段是 inline-block（放不下时整段换到下一行，比一行还长的段才在段内换行）',
+    rules.filter(([sel]) => sel === '.zp-birth span').map(([, body]) => /(^|[;\s])display\s*:\s*inline-block/.test(body)), [true]);
   ok('样式：.zp-cell 和 .zp-card 的规则都找到了', rules.some(([sel]) => /\.zp-cell(?![\w-])/.test(sel)) && rules.some(([sel]) => /\.zp-card(?![\w-])/.test(sel)));
 }
