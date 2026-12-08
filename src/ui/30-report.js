@@ -102,7 +102,8 @@ const ZWREPORT = (function () {
     return out.join('\n');
   }
 
-  /* 紫微师面板的回答：同一套表格解析，但用 .zp-md-* 的对话排版（div 结构，不出 h 标签） */
+  /* 紫微师面板的回答：同一套表格解析，但用 .zp-md-* 的对话排版（div 结构，不出 h 标签）。
+     单独一行的 --- / *** / ___ 是分隔线（.zp-md-rule），不出字 */
   function mdToChatHtml(md) {
     const lines = String(md || '').split('\n');
     const out = [];
@@ -116,6 +117,7 @@ const ZWREPORT = (function () {
         i = tb.next - 1;
         continue;
       }
+      if (/^([-*_])\1{2,}$/.test(t)) { out.push('<div class="zp-md-rule"></div>'); continue; }
       const hm = /^(#{1,4})\s+(.*)$/.exec(line);
       if (hm) { out.push('<div class="zp-md-h zp-md-h' + hm[1].length + '">' + mdInline(hm[2]) + '</div>'); continue; }
       const qm = /^>\s?(.*)$/.exec(line);

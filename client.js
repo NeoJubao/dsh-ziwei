@@ -7180,7 +7180,8 @@ const ZWREPORT = (function () {
     return out.join('\n');
   }
 
-  /* 紫微师面板的回答：同一套表格解析，但用 .zp-md-* 的对话排版（div 结构，不出 h 标签） */
+  /* 紫微师面板的回答：同一套表格解析，但用 .zp-md-* 的对话排版（div 结构，不出 h 标签）。
+     单独一行的 --- / *** / ___ 是分隔线（.zp-md-rule），不出字 */
   function mdToChatHtml(md) {
     const lines = String(md || '').split('\n');
     const out = [];
@@ -7194,6 +7195,7 @@ const ZWREPORT = (function () {
         i = tb.next - 1;
         continue;
       }
+      if (/^([-*_])\1{2,}$/.test(t)) { out.push('<div class="zp-md-rule"></div>'); continue; }
       const hm = /^(#{1,4})\s+(.*)$/.exec(line);
       if (hm) { out.push('<div class="zp-md-h zp-md-h' + hm[1].length + '">' + mdInline(hm[2]) + '</div>'); continue; }
       const qm = /^>\s?(.*)$/.exec(line);
@@ -9557,7 +9559,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  *       div.zp-as-empty                       面板空着时：一句话 + 速览 + 起手动作 + 示例问题
  *         p.zp-l1, section.zp-quick > h4 + p（速览，本地算的）, div.zp-as-starts > button.zp-btn
  *       div.zp-msg.zp-me（+ q 引用）
- *       div.zp-msg.zp-bot > div.zp-md         回答（zp-md-h* / zp-md-p / zp-md-li / zp-md-quote / zp-md-table / zp-md-gap）
+ *       div.zp-msg.zp-bot > div.zp-md         回答（zp-md-h* / zp-md-p / zp-md-li / zp-md-quote / zp-md-table / zp-md-gap / zp-md-rule）
  *       div.zp-typing > span.zp-pulse + 文字  正在思考 / 正在写
  *     div.zp-as-error > span + button         出错：接着写 / 重试
  *     div.zp-suggest[role=group] > button     引导问题，常驻（放不下就换行，不藏在横向滚动里）
@@ -9702,6 +9704,7 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   color: var(--zp-ink-3);
 }
 .zp-md-gap { height: 6px }
+.zp-md-rule { height: 0; margin: 8px 0; border-top: 1px solid var(--zp-line-2) }
 .zp-md-table {
   width: 100%;
   margin: 6px 0;

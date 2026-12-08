@@ -157,6 +157,16 @@ export default async function report(t) {
     R.mdToChatHtml('## 标题\n> 引用\n- 甲\n\n正文') ===
       '<div class="zp-md-h zp-md-h2">标题</div><div class="zp-md-quote">引用</div><div class="zp-md-li">· 甲</div><div class="zp-md-gap"></div><div class="zp-md-p">正文</div>',
     JSON.stringify(R.mdToChatHtml('## 标题\n> 引用\n- 甲\n\n正文')));
+  /* 2026-12-08（spec 2026-12-08_novice-feedback §3.10）：模型爱在段落之间写 ---，原来原样显示成三个短横 */
+  for (const mark of ['---', '***', '___', '-----', '  ---  ']) {
+    const got = R.mdToChatHtml('上一段\n' + mark + '\n下一段');
+    ok('mdToChatHtml：单独一行的 ' + JSON.stringify(mark) + ' 是分隔线，不出字',
+      got === '<div class="zp-md-p">上一段</div><div class="zp-md-rule"></div><div class="zp-md-p">下一段</div>', JSON.stringify(got));
+  }
+  const notRule = R.mdToChatHtml('--\n- - 甲\n---x\n| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |');
+  ok('mdToChatHtml：两个短横、带字的行不是分隔线；表格的分隔行还是表格',
+    !/zp-md-rule/.test(notRule) && /<table class="zp-md-table">/.test(notRule) && /<div class="zp-md-p">--<\/div>/.test(notRule) && /---x/.test(notRule),
+    JSON.stringify(notRule));
   const imgMd = R.mdToHtml('<img onerror=1>');
   ok('mdToHtml 转义 <img onerror=1>', imgMd === '<p class="body-text">&lt;img onerror=1&gt;</p>', imgMd);
   const brMd = R.mdToHtml('甲<br>乙<BR/>丙<br />丁<script>x</script>');

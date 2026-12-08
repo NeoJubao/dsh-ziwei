@@ -46,8 +46,8 @@
 - [x] `layout.md` §2、`ARCHITECTURE.md`
 
 ### 任务 2：对话里的分隔线（§3.10）
-- [ ] 断言（`ui-v6-report.mjs`）：`---` / `***` / `___` 输出 `zp-md-rule`，表格分隔行不受影响
-- [ ] `30-report.js`、`css/80-assistant.css`
+- [x] 断言（`ui-v6-report.mjs`）：`---` / `***` / `___` 输出 `zp-md-rule`，表格分隔行不受影响
+- [x] `30-report.js`、`css/80-assistant.css`
 
 ### 任务 3：主区域档位（§3.2，行为不变的一步）
 - [ ] 断言（`ui-v6-shell.mjs`）：根节点有 `data-main`；面板关着或浮出时等于 `data-w`
