@@ -479,6 +479,25 @@ export default async function store(t) {
     ok('校正和不校正是两张盘（key 不同）', st.keyOf(on) !== st.keyOf(off));
   }
   {
+    /* 2026-12-08：按夏令时校正的盘（settings.dst === true）。黄金用例的合成变体 1988-07-10 10:30 男 经度 105.97：
+       校正是辰时、命宫寅、水二局（真太阳时 08:29）；不校正是巳时、命宫丑、金四局（09:29）。spec 2026-12-08_novice-feedback §3.7 的表。 */
+    const SUMMER = Object.assign({}, GOLDEN, { year: 1988, month: 7, day: 10, hour: 10, minute: 30, place: '甲地' });
+    const dstOf = (v) => Object.assign({}, SUMMER, { settings: Object.assign({}, SUMMER.settings, { dst: v }) });
+    const { st } = mk({ storage: memoryStorage() });
+    const on = st.addChart(dstOf(true), '校正');
+    const off = st.addChart(dstOf(false), '关掉');
+    const old = st.addChart(Object.assign({}, SUMMER, { name: '老条目' }), '老条目');
+    const view = (e) => { const c = st.chartOf(e); return c ? [c.timeName, c.soulBranch, c.fiveElementsClass, c.meta.solarCorrection ? c.meta.solarCorrection.solarTime : null, c.meta.dst ? c.meta.dst.standard : null] : null; };
+    eq('按夏令时校正的盘：辰时，命宫寅，水二局，标准时间 09:30', view(on), ['辰时', '寅', '水二局', '08:29', '09:30']);
+    eq('关掉夏令时的盘：巳时，命宫丑，金四局，没有夏令时记录', view(off), ['巳时', '丑', '金四局', '09:29', null]);
+    eq('条目里的口径原样留着', [on.input.settings.dst, off.input.settings.dst], [true, false]);
+    eq('命盘 key：校正的多一段 |dst，关掉的和老条目是同一个 key',
+      [st.keyOf(on), st.keyOf(off)],
+      ['solar|1988|7|10|0|10|30|male|105.97|normal,exact,current,1|dst', 'solar|1988|7|10|0|10|30|male|105.97|normal,exact,current,1']);
+    eq('同生辰的老条目（没有 dst 字段）：不校正，和关掉的那张是同一个 key', [view(old), st.keyOf(old) === st.keyOf(off), 'dst' in old.input.settings],
+      [['巳时', '丑', '金四局', '09:29', null], true, false]);
+  }
+  {
     /* 1.6.0（上一个公开版本）写下的命盘库：input 没有 city 字段，经度和籍贯是两个字段（v1.6.0 的 src/ui-pro.js saveChart）。
        从 npm 升级上来的人带着的是这种记录；fixtures/storage-v5.json 是 v5 的形状，没有这一种。期望值是黄金用例的既有口径。 */
     const V160 = { name: '', calendar: 'solar', year: 1992, month: 5, day: 3, isLeap: false, hour: 9, minute: 30, gender: 'male',

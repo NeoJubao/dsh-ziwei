@@ -4896,16 +4896,27 @@ function effectiveLongitude(input) {
 ZWUI.effectiveLongitude = effectiveLongitude;
 
 /* 命盘 key：生辰 + 排盘口径，不含称呼。
-   calendar|year|month|day|leap|hour|minute|gender|longitude|yearDivide,monthDivide,dayDivide,fixLeap
-   longitude 那一段是 effectiveLongitude（不校正的盘是空的）；格式没变。 */
+   calendar|year|month|day|leap|hour|minute|gender|longitude|yearDivide,monthDivide,dayDivide,fixLeap[|dst]
+   longitude 那一段是 effectiveLongitude（不校正的盘是空的）。
+   按夏令时校正的盘（settings.dst === true，1986–1991 年）在末尾多一段 dst：它和不校正的同生辰差一小时，是另一张盘。
+   dst 是 false 或没写时没有这一段，key 和以前逐字相同。 */
+const READING_KEY_DST = 'dst';
 function readingKeyOf(input) {
   const x = readingInput(input);
   const st = x.settings || {};
   /* 排盘设置会改变命盘（月柱口径 / 晚子时 / 闰月），必须进 key，否则换设置会套回旧解读 */
   const settingsKey = [st.yearDivide || 'normal', st.monthDivide || 'exact', st.dayDivide || 'current', st.fixLeap === false ? 0 : 1].join(',');
-  return [x.calendar, x.year, x.month, x.day, x.isLeap ? 1 : 0, x.hour, x.minute, x.gender, effectiveLongitude(x), settingsKey].join('|');
+  const seg = [x.calendar, x.year, x.month, x.day, x.isLeap ? 1 : 0, x.hour, x.minute, x.gender, effectiveLongitude(x), settingsKey];
+  if (st.dst === true) seg.push(READING_KEY_DST);
+  return seg.join('|');
 }
 ZWUI.readingKeyOf = readingKeyOf;
+
+/* 这个 key 是不是按夏令时校正的盘。旧版（v1）的 9 段记录都是没校正的盘留下的，不能按前 9 段套到它上面 */
+function readingKeyHasDst(key) {
+  const seg = String(key == null ? '' : key).split('|');
+  return seg.length === 11 && seg[10] === READING_KEY_DST;
+}
 
 function cleanThread(thread) {
   return (Array.isArray(thread) ? thread : []).slice(-24).map(function (m) {
@@ -5084,7 +5095,7 @@ function createStorageApi(storage, opts) {
     }
   }
   function findLegacyReading(key) {
-    if (!key) return null;
+    if (!key || readingKeyHasDst(key)) return null;
     /* v1 key = 前 9 段生辰；v1.7 起第 10 段是排盘设置。旧记录可迁移一次。 */
     const prefix = String(key).split('|').slice(0, 9).join('|');
     const map = loadLegacyReadingMap();
@@ -5132,7 +5143,8 @@ function createStorageApi(storage, opts) {
     let changed = false;
     if (map[key]) { delete map[key]; changed = true; }
     if (changed) writeReadingMap(map);
-    /* 清掉同生辰的旧版记录，避免迁移后残留 */
+    /* 清掉同生辰的旧版记录，避免迁移后残留（按夏令时校正的盘没有旧版记录，不动它们） */
+    if (readingKeyHasDst(key)) return;
     const legacy = loadLegacyReadingMap();
     const prefix = String(key).split('|').slice(0, 9).join('|');
     let legacyChanged = false;
@@ -6505,7 +6517,8 @@ function storeWithKey(map, key, value) {
 }
 
 /* 库条目的 input → 引擎的入参（和 v5 computeFrom 一样；口径缺项按默认值补，和命盘 key 的归一化一致）。
-   经度用 effectiveLongitude：这张盘选了不校正就不交给引擎（引擎没有经度就按钟表时间排）。 */
+   经度用 effectiveLongitude：这张盘选了不校正就不交给引擎（引擎没有经度就按钟表时间排）。
+   settings 整份交过去，夏令时的口径（settings.dst）也在里面：引擎只认 true，别的值和没写一样。 */
 function storeEngineInput(input) {
   const x = readingInput(input);
   const lon = effectiveLongitude(x);

@@ -404,6 +404,54 @@ export default async function storageChecks(t) {
         Object.keys(on.input.settings).join(',') === 'yearDivide,monthDivide,dayDivide,fixLeap', json([off.input.settings, on.input.settings])];
     });
   }
+  /* 2026-12-08：夏令时也是每张盘的口径（spec 2026-12-08_novice-feedback §3.8）。settings.dst === true = 按 1986–1991 年的夏令时校正，
+     false = 用户关掉，没有这个字段 = 老条目。key 只在 true 时在末尾多一段 |dst，别的情况和以前逐字相同。
+     用例是黄金用例的合成变体：1988-07-10 10:30 男 经度 105.97。 */
+  {
+    const SUMMER = Object.assign({}, GOLDEN, { year: 1988, month: 7, day: 10, hour: 10, minute: 30 });
+    const SUMMER_KEY = 'solar|1988|7|10|0|10|30|male|105.97|normal,exact,current,1';
+    const dstOf = (v) => Object.assign({}, SUMMER, { settings: Object.assign({}, SUMMER.settings, { dst: v }) });
+    check('readingKeyOf：dst === true 时末尾多一段 |dst', () => [ui.readingKeyOf(dstOf(true)) === SUMMER_KEY + '|dst', ui.readingKeyOf(dstOf(true))]);
+    check('readingKeyOf：dst 是 false、没写、不是布尔 true → 和以前逐字相同',
+      () => [[SUMMER, dstOf(false), dstOf('true'), dstOf(1), dstOf(null)].every((x) => ui.readingKeyOf(x) === SUMMER_KEY),
+        json([SUMMER, dstOf(false), dstOf('true'), dstOf(1)].map((x) => ui.readingKeyOf(x)))]);
+    check('readingKeyOf：按夏令时校正、又选了不按经度校正 → 经度那一段是空的，dst 还在', () => {
+      const k = ui.readingKeyOf(Object.assign({}, SUMMER, { settings: Object.assign({}, SUMMER.settings, { dst: true, trueSolar: false }) }));
+      return [k === 'solar|1988|7|10|0|10|30|male||normal,exact,current,1|dst', k];
+    });
+    check('readingInput：dst 原样留在 settings 里', () => [ui.readingInput(dstOf(true)).settings.dst === true && ui.readingInput(dstOf(false)).settings.dst === false &&
+      !('dst' in ui.readingInput(SUMMER).settings), json(ui.readingInput(dstOf(true)).settings)]);
+    check('命盘库：条目存下 settings.dst（true、false 都留着），按带 |dst 的 key 找得到；没写的条目 settings 还是原来的四项', () => {
+      const api = ui.createStorageApi(memoryStorage(), { now: () => 1763000000000 });
+      const on = api.library.add(dstOf(true), '校正').entry;
+      const off = api.library.add(dstOf(false), '不校正').entry;
+      const old = api.library.add(Object.assign({}, SUMMER, { gender: 'female' }), '老条目').entry;
+      const hit = api.library.findByKey(SUMMER_KEY + '|dst');
+      const plain = api.library.findByKey(SUMMER_KEY);
+      return [on.input.settings.dst === true && off.input.settings.dst === false && Object.keys(old.input.settings).join(',') === 'yearDivide,monthDivide,dayDivide,fixLeap' &&
+        !!hit && hit.id === on.id && !!plain && plain.id === off.id && api.library.list().length === 3, json([on.input.settings, off.input.settings, hit && hit.name, plain && plain.name])];
+    });
+    check('自动盘名：按夏令时校正的盘用校正后的时辰（辰时），关掉的用钟表时间的时辰（巳时）',
+      () => [ui.defaultChartName(dstOf(true)) === '1988-07-10 辰时 男' && ui.defaultChartName(dstOf(false)) === '1988-07-10 巳时 男',
+        ui.defaultChartName(dstOf(true)) + ' / ' + ui.defaultChartName(dstOf(false))]);
+    check('解读记录：校正和不校正的盘各记各的', () => {
+      const api = ui.createStorageApi(memoryStorage(), { now: () => 1763000000000 });
+      api.readings.save(SUMMER_KEY + '|dst', { thread: [{ role: 'user', content: '校正的盘' }, { role: 'assistant', content: '甲' }] });
+      api.readings.save(SUMMER_KEY, { thread: [{ role: 'user', content: '不校正的盘' }, { role: 'assistant', content: '乙' }] });
+      const a = api.readings.load(SUMMER_KEY + '|dst'), b = api.readings.load(SUMMER_KEY);
+      return [!!a && !!b && a.thread[0].content === '校正的盘' && b.thread[0].content === '不校正的盘', json([a && a.thread, b && b.thread])];
+    });
+    check('旧版 9 段的记录是没校正的盘留下的：不套到按夏令时校正的盘上，清掉校正的盘时也不动它', () => {
+      const v1 = { 'solar|1988|7|10|0|10|30|male|105.97': { thread: [{ role: 'user', content: '旧版提问' }, { role: 'assistant', content: '旧版回答' }], hasReport: false, updatedAt: 1700000000000 } };
+      const s = memoryStorage({ 'ziwei-pro.readings.v1': JSON.stringify(v1) });
+      const api = ui.createStorageApi(s, { now: () => 1763000000000 });
+      const onDst = api.readings.load(SUMMER_KEY + '|dst');
+      api.readings.clear(SUMMER_KEY + '|dst');
+      const kept = JSON.parse(s.getItem('ziwei-pro.readings.v1'));
+      const plain = api.readings.load(SUMMER_KEY);
+      return [onDst === null && !!kept['solar|1988|7|10|0|10|30|male|105.97'] && !!plain && plain.thread[0].content === '旧版提问', json([onDst, Object.keys(kept), plain && plain.thread])];
+    });
+  }
   check('readingInput 的字段和归一化（v5 原样：不含 city，经度是字符串）', () => {
     const x = ui.readingInput(Object.assign({}, GOLDEN, { longitude: 105.97, city: '某城' }));
     return [Object.keys(x).join(',') === 'name,calendar,year,month,day,isLeap,hour,minute,gender,longitude,place,occupation,settings' &&

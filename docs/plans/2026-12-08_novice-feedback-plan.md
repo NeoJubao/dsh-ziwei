@@ -91,8 +91,8 @@
 - [x] `src/engine-core.js`
 
 ### 任务 12：夏令时，存储和 store（§3.8）
-- [ ] 断言（`ui-v6-storage.mjs`、`ui-v6-store.mjs`）：key 的 `|dst`；引擎输入带 `dst`
-- [ ] `21-storage.js`、`26-store.js`
+- [x] 断言（`ui-v6-storage.mjs`、`ui-v6-store.mjs`）：key 的 `|dst`；引擎输入带 `dst`；旧版记录不套到校正的盘上
+- [x] `21-storage.js`、`26-store.js`（store 本来就把 settings 整份交给引擎，只补了注释）
 
 ### 任务 13：夏令时，引导问答、表单、中宫（§3.8）
 - [ ] 断言（`ui-v6-onboarding.mjs`、`ui-v6-chart.mjs`）：默认校正、开关、时辰的提醒、区间外没有任何字；表单的单选；中宫两种写法
