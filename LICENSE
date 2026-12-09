@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-维护者 TODO（发布前确认，不属于许可证正文）：
-- 版权人署名若需写个人法务姓名或其他 GitHub 账号，请同步替换本文件首段、
-  `package.json` 的 `author`/`repository`，以及 `docs/PUBLISHING.md` 中的账户示例。
-- 年份按首次公开发布年确认（当前写 2026）。
