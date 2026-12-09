@@ -178,7 +178,7 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
   说明与来源链接同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 首页 3D 星图用 **Three.js r128（MIT）**：原样放在 `vendor/three-r128.min.js`（构建时核对 SHA-384），
   拼进 `client.js`；许可全文同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- 未打包任何字体；图标为本项目自绘（来源确认 TODO 见 notices）。
+- 未打包任何字体；图标是为本项目制作的几何图形（AI 辅助生成），没有用第三方素材。
 
 ## 联系作者
 

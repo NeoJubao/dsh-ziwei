@@ -57,8 +57,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## 3. 图标与字体
 
-- `icon.svg`：本项目自绘几何图形（同心圆 + 星形路径 + 圆点），随仓库许可证发布。
-  **TODO（作者确认）**：若该图标曾参考/改编自第三方素材，请在此补上该素材的来源与许可证。
+- `icon.svg`：为本项目制作的几何图形（同心圆 + 星形路径 + 圆点），SVG 代码由 AI 辅助生成，
+  没有参考或改编第三方素材；随仓库许可证发布。
 - 字体：本项目**未打包任何字体文件**。界面使用 DSH 主题字体变量与系统字体栈
   （`var(--dsh-font-family-text-default, -apple-system, BlinkMacSystemFont, "PingFang SC", …)`），
   不涉及字体授权。
