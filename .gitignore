@@ -24,6 +24,9 @@ Thumbs.db
 .env.*
 .npmrc.local
 
+# Claude Code 个人设置（项目共享的规则在 .claude/settings.json，会提交）
+.claude/settings.local.json
+
 # 本机审计底稿（含私人路径与内部判断，不入公开仓库）
 audit/
 # 可选的来源产品 runner（本地差分用，绝不入库）
