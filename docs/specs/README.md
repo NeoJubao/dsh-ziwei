@@ -54,3 +54,4 @@
 | `docs/design/v3-ui-redesign.md` | v3 界面重构：信息架构、布局、时间导航 | 已实现 |
 | `docs/design/v3.2-ai-drawer-and-report.md` | v3.2 解读抽屉降噪与精装报告表格 | 已实现 |
 | `docs/design/v5-chart-studio-plan.md` | v5 命盘工位：调研、方案和分阶段计划合在一份里 | Phase 0–2 在 dogfood 分支，Phase 3–4 未做 |
+| `docs/design/ui-history.md` | 界面 v2–v3.3 每一版的改法（原在 README，2026-12-09 移来） | 已被 v6 取代 |

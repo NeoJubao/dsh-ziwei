@@ -25,41 +25,26 @@ official DeepSeek product.
 
 ---
 
-## 2.0.0：界面重做（v6）
+## 安装
 
-> **2.3.0**（2026-12-09）：出生地认到县级（多了 2831 个县、县级市、区、旗），引导问答的城市那一步不再拦人；紫微师面板可以拖宽、可以一键放大；
-> 去掉了「在新会话里继续」；1986–1991 年夏令时期间出生、填钟点的，新排的盘默认先减 1 小时（以前排的盘不自动改）。
-> 这一版 Host 半和排盘引擎都改了，装完一定要重启 DSH。验证到哪一步见 [CHANGELOG.md](CHANGELOG.md) 的「验证」。
+三种方式（本地 link / `plugin_manager install_bundle` 绝对目录或 tarball / npm + 插件索引）
+和排障都在 **[docs/INSTALL.md](docs/INSTALL.md)**。最短路径：
+
+```bash
+# 从 npm 安装（推荐给普通用户；不写版本号即装 latest）
+dsh plugin --profile <profile> add dsh-ziwei
+
+# 开发者：把本地插件目录装进一个 profile（也可在 DSH Web Plugins 页添加）
+dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
+```
+
+> **更新**：`dsh plugin --profile <profile> update dsh-ziwei`（或 `add dsh-ziwei@<version>`）；
+> 插件不会自动更新，也不会后台检查更新。
 >
-> **2.2.0**（2026-12-03）：首页中间的紫微天仪可以起课（小六壬时课，长按它或点「起一课」），可以带着这一课和聚焦的盘去问紫微师；
-> 点星球改成先选中、再点一下进入；命盘页三方四正的连线不再被中宫挡住；侧栏入口改名为「紫微斗数」（以前叫「紫微斗数 Pro」）。
-> 只改了面板这一半，排盘和本机记录都没有变。
->
-> **2.1.0**（2026-11-26）在 v6 上加了：真太阳时校正可以按盘关掉、出生城市认得全部地级市、每张盘的历史对话（存在 `ziwei-pro.chats.v1`），
-> 没做校正的盘也能生成报告。
->
-> 安装或从旧版升级：`dsh plugin --profile <profile> add dsh-ziwei@2.3.0`，装完手动重启 DSH（见 [docs/INSTALL.md](docs/INSTALL.md) 的「更新」）。
-> 1.6.0 存在本机的命盘库、表单和设置照常读出；v6 新增 `ziwei-pro.sky`、`ziwei-pro.v6`、`ziwei-pro.theme`、`ziwei-pro.model` 四个键，
-> 每张盘的对话和报告写在 `ziwei-pro.readings.v2`。上一版界面是 1.6.0（tag `v1.6.0`）；完整的变化见 [CHANGELOG.md](CHANGELOG.md)。
+> 从 1.x 升级：本机的命盘库、表单和设置照常读出（见 [CHANGELOG.md](CHANGELOG.md) 的 2.0.0）。
 
-v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/specs/2026-11-19_v6-redesign.md)，
-设计稿在 [docs/design/v6-prototype/](docs/design/v6-prototype/)）：
-
-- **首页**：3D 星图，最近打开的几张命盘是星图上的星。点一颗是选中它（换成默认的盘），再点一下进入；没有 WebGL 或在设置里关掉时换成静态星图。
-- **新建命盘**：首页的引导问答一问一答地填生辰，也能打开表单直接填。
-- **起课**：长按首页中间的紫微天仪，或点「起一课」，按此刻的农历月、日、时辰起一课小六壬；可以带着这一课和聚焦的那张盘去问紫微师。
-- **命盘页**：一屏放完；顶栏切本命 / 大限 / 流年 / 流月 / 流日，左栏是时间卡和宫位卡，右边是盘面。
-  时间卡里有时间条，可以直接跳到某个大限、某一年、某个月、某一天；格局在中宫里（盘面窄时在左栏）；
-  宫位卡带三方四正各宫的主星和宫干四化。点宫位只更新和这一宫有关的部分。
-- **紫微师**：侧边面板，宽档和盘面并排，中、窄档浮在上面；输入框上方一直有几条跟着当前这一宫、这一层时间走的引导问题；
-  报告和回答在离开面板后继续写，写完照常保存。
-- **模型**：提问的地方有模型按钮，可以跟随 DSH 的默认模型，也可以另选一个；模型偶尔只思考不作答时，Host 会自动再问一次。
-- **完整报告**：顶栏的「报告」页签，边写边能读；导出文件换了版式。
-- **外观**：面板自带深浅两套配色，默认深色；设置里可以切到浅色或跟随 DSH。
-- **设置**：「启动时自动打开工作台」现在在插件加载时生效（v5 里不起作用）；顶栏不再有「返回会话」按钮，出口在设置的最后一行。
-
-发布前作者在真实 DSH 里用过两轮（`2.0.0-dogfood.1`、`2.0.0-dogfood.2`），反馈都已改（见 [docs/specs/2026-11-20_v6-polish.md](docs/specs/2026-11-20_v6-polish.md)）；
-之后的两处修复（模型调不通时的说明、换模型后自动重问）没有再在 DSH 里看过。2.2.0 的截图见下面「界面预览」；更下面各版本小节里的截图是 v6 之前的界面。
+> **Host 半（工具 / 提示词 / 路由）装完或更新后必须手动重启 DSH**；只改浏览器半
+> （面板 UI）刷新页面即可。插件不会自己重启 DSH。
 
 ## 界面预览
 
@@ -87,6 +72,26 @@ v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/
 
 ## 功能
 
+### 面板里有什么
+
+面板在 2.0.0（界面 v6）整个重做过（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/specs/2026-11-19_v6-redesign.md)，
+设计稿在 [docs/design/v6-prototype/](docs/design/v6-prototype/)）。现在分这几块：
+
+- **首页**：3D 星图，最近打开的几张命盘是星图上的星。点一颗是选中它（换成默认的盘），再点一下进入；没有 WebGL 或在设置里关掉时换成静态星图。
+- **新建命盘**：首页的引导问答一问一答地填生辰，也能打开表单直接填。
+- **起课**：长按首页中间的紫微天仪，或点「起一课」，按此刻的农历月、日、时辰起一课小六壬；可以带着这一课和聚焦的那张盘去问紫微师。
+- **命盘页**：一屏放完；顶栏切本命 / 大限 / 流年 / 流月 / 流日，左栏是时间卡和宫位卡，右边是盘面。
+  时间卡里有时间条，可以直接跳到某个大限、某一年、某个月、某一天；格局在中宫里（盘面窄时在左栏）；
+  宫位卡带三方四正各宫的主星和宫干四化。点宫位只更新和这一宫有关的部分。
+- **紫微师**：侧边面板，宽档和盘面并排，中、窄档浮在上面；输入框上方一直有几条跟着当前这一宫、这一层时间走的引导问题；
+  报告和回答在离开面板后继续写，写完照常保存。
+- **模型**：提问的地方有模型按钮，可以跟随 DSH 的默认模型，也可以另选一个；模型偶尔只思考不作答时，Host 会自动再问一次。
+- **完整报告**：顶栏的「报告」页签，边写边能读；导出文件换了版式。
+- **外观**：面板自带深浅两套配色，默认深色；设置里可以切到浅色或跟随 DSH。
+- **设置**：「启动时自动打开工作台」现在在插件加载时生效（v5 里不起作用）；顶栏不再有「返回会话」按钮，出口在设置的最后一行。
+
+### 细节
+
 - **格局卡**：命盘页左栏列出引擎检出的全部格局（名称 + 吉 / 中 / 凶），点一条看说明；
   窄档下和时间卡、宫位卡用页签切换。
 - **手动检查更新**：设置弹层显示当前版本与「检查更新」；只在点击时经 Host 路由请求 npm registry
@@ -94,7 +99,7 @@ v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/
 - **四柱月柱默认按节气**（八字通行口径），可在生辰表单「更多选项 → 月柱分界」切回「农历月」；
   命宫、星曜、四化与十二宫始终按农历月计算，不受该设置影响。
 - **排盘只有一个来源**：工作台引擎（`src/engine-core.js` → `engine-built.js`）是
-  **独立实现**，结果与来源产品逐字段对齐验证（20 个跨世纪 / 立春 / 早晚子时 /
+  **独立实现**，结果与来源产品（作者自己的另一版排盘实现，未公开）逐字段对齐验证（20 个跨世纪 / 立春 / 早晚子时 /
   极端经度 / 男女用例）。排盘只接原始四要素（日期 / 钟表时间 / 性别 / 出生地经度），
   真太阳时校正与时辰索引全在内部完成，**严禁手工排盘**。
 - **4 个 agent 工具 + 一段系统提示词**：`ziwei_paipan`（确定性排盘）、`ziwei_check`
@@ -124,32 +129,32 @@ v6 把面板整个重做（spec 见 [docs/specs/2026-11-19_v6-redesign.md](docs/
   浏览器 localStorage 存偏好、命盘库、上次命盘与按命盘保存的解读记录，**不存 API Key**
   （旧版遗留键会在启动时清理）。
 
-## 安装
+## 隐私与数据
 
-三种方式（本地 link / `plugin_manager install_bundle` 绝对目录或 tarball / npm + 插件索引）
-和排障都在 **[docs/INSTALL.md](docs/INSTALL.md)**。最短路径：
+- **排盘在浏览器内完成**（引擎是纯函数），生辰不会因为「排盘」被发到 Host。
+- 「解读」会把**命盘文本（含出生四要素）**发给本机 Host 路由，再由 Host 交给
+  你配置的模型 provider。插件不额外向第三方上传数据；模型请求的数据路径属 DSH 会话本身。
+- 浏览器 localStorage 存：`ziwei-pro.form`（表单）、`ziwei-pro.library`（命盘库）、
+  `ziwei-pro.lastChart.v1`（上次命盘）、`ziwei-pro.readings.v2`（按命盘保存的当前对话与报告，
+  最多 20 张盘 / 每条对话 24 条消息；旧版的 `ziwei-pro.readings.v1` 读到时迁过来）、
+  `ziwei-pro.chats.v1`（按命盘保存的历史对话，每张盘最多 20 条）、`ziwei-pro.autopen`、
+  `ziwei-pro.showadj`、`ziwei-pro.sky`（首页 3D 星图开关）、`ziwei-pro.theme`（外观）、`ziwei-pro.model`（选的模型）、`ziwei-pro.aswidth` 和 `ziwei-pro.aswide`（紫微师面板的宽度）、`ziwei-pro.v6`（一次性导入的标记）。
+  **不存 API Key**；旧版遗留的 `ziwei-workbench.apikey` 会在初始化时被自动清理。
+- 解读记录只在本机浏览器里，不上传；换设备 / 清浏览器数据后不会同步。
+- 诊断日志（`host-diag.log` / `interpret-diag.log`）只记录模型、档位、预算、结束原因、
+  耗时与 token 用量，不含生辰原文；`ZIWEI_DIAG=0` 关闭；两者都不会进 npm 包。
+- 详细威胁边界见 [SECURITY.md](SECURITY.md)。
 
-```bash
-# 从 npm 安装（推荐给普通用户；不写版本号即装 latest）
-dsh plugin --profile <profile> add dsh-ziwei
+## 合规与免责
 
-# 开发者：把本地插件目录装进一个 profile（也可在 DSH Web Plugins 页添加）
-dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
-```
-
-> **更新**：`dsh plugin --profile <profile> update dsh-ziwei`（或 `add dsh-ziwei@<version>`）；
-> 插件不会自动更新，也不会后台检查更新。
-
-> **Host 半（工具 / 提示词 / 路由）装完或更新后必须手动重启 DSH**；只改浏览器半
-> （面板 UI）刷新页面即可。插件不会自己重启 DSH。
->
-> **仓库内包名是 `@local/ziwei-workbench`（`private: true`）**，这是本机 `link:` 安装的
-> 前提。对外发布名由 `scripts/release-pack.mjs` 在 `dist/` 副本里改写（见
-> [docs/PUBLISHING.md](docs/PUBLISHING.md)），仓库里的名字不会被改。
->
-> **构建前置**：改 `src/` 后先 `node build.mjs`；`npm pack` 之前也必须先构建，
-> 否则打进去的是旧产物。构建所需数据表已 vendored 进仓库（`src/lunar-data.js`），
-> 干净 clone 上不依赖任何外部目录。
+- 报告与速览都强制带免责声明：
+  > 本内容基于中华传统文化（紫微斗数）体系生成，非现代科学结论，仅供参考。
+  > 涉及医疗 / 法律 / 投资 / 婚姻等具体决策，请咨询相关专业人士。
+- 红线写进人设：不预测寿命/死亡/重大疾病；不写「必会/一定/100%」；不替命主决断；
+  不写宿命语；财帛宫禁单边断。
+- 生辰与个人信息只用于本次排盘解读，不向第三方披露；不承诺「不存储」「阅后即焚」
+  这类无法证明的说法。
+- 本项目是**非官方**社区插件，与 DeepSeek / DSH 官方无隶属关系；不使用官方 logo。
 
 ## 兼容性
 
@@ -163,7 +168,49 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
 > 兼容性判断只看 `engines.dsh`（DSH 0.2.1-alpha.3 起，有该字段时不再看
 > `@deepseek-ai/dsh*` 的 peer 范围）。0.2.x 之外的版本未验证。
 
-## 架构
+## 许可证与第三方声明
+
+- 本项目以 **MIT** 许可证发布，见 [LICENSE](LICENSE)。
+- 数据表 `lunarInfo` / `lTermInfo`（各 201 项）来自 **solarlunar 3.1.0（ISC，
+  Copyright (c) 2015, yize）**，经 vendored 到 `src/lunar-data.js` 并在构建时注入产物；
+  ISC 要求的版权声明与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 排盘算法与 iztro（MIT）、lunar-lite（MIT）做过逐字段对照验证，但**未复制其代码**；
+  说明与来源链接同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 首页 3D 星图用 **Three.js r128（MIT）**：原样放在 `vendor/three-r128.min.js`（构建时核对 SHA-384），
+  拼进 `client.js`；许可全文同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 未打包任何字体；图标为本项目自绘（来源确认 TODO 见 notices）。
+
+## 联系作者
+
+- 功能问题、安装问题、使用反馈：优先开 [GitHub Issue](https://github.com/NeoJubao/dsh-ziwei/issues)。
+- 安全漏洞：请走 [SECURITY.md](SECURITY.md) 的 GitHub 私密报告渠道，**不要开公开 issue**。
+- 其他联系（合作 / 授权 / 媒体）：微信 `neo2025new`；邮箱 `neo2025new@gmail.com`
+  （均为公开联系方式，可能被爬虫抓取；请勿发送生辰等个人数据）。
+
+## 贡献 / 安全 / 版本
+
+- 贡献前读 [CONTRIBUTING.md](CONTRIBUTING.md)：构建命令、`ZIWEI_ALLOW_SKIP` 语义、
+  **UI 改动必须亲眼看的验收要求**、提交规范与范围约束。
+- 安全问题请走 [SECURITY.md](SECURITY.md) 的私密报告渠道，不要开公开 issue。
+- 每一版改了什么、验证到哪一步，见 [CHANGELOG.md](CHANGELOG.md)（Keep a Changelog 格式）和 [GitHub Releases](https://github.com/NeoJubao/dsh-ziwei/releases)。
+- v6 之前的界面（v2–v3.3）每一版怎么改的，见 [docs/design/ui-history.md](docs/design/ui-history.md)。
+- 发布流程、npm OIDC、插件索引见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
+
+## 开发
+
+下面写给要改代码的人。贡献规则见 [CONTRIBUTING.md](CONTRIBUTING.md)，给 AI 协作者的规则见 [CLAUDE.md](CLAUDE.md)。
+
+### 本地构建与包名
+
+> **仓库内包名是 `@local/ziwei-workbench`（`private: true`）**，这是本机 `link:` 安装的
+> 前提。对外发布名由 `scripts/release-pack.mjs` 在 `dist/` 副本里改写（见
+> [docs/PUBLISHING.md](docs/PUBLISHING.md)），仓库里的名字不会被改。
+>
+> **构建前置**：改 `src/` 后先 `node build.mjs`；`npm pack` 之前也必须先构建，
+> 否则打进去的是旧产物。构建所需数据表已 vendored 进仓库（`src/lunar-data.js`），
+> 干净 clone 上不依赖任何外部目录。
+
+### 架构
 
 Host 半 / Client 半 / 构建链 / 三条数据流 / 依赖边界 / 自检地图，见
 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**。一句话版本：
@@ -178,7 +225,7 @@ client.js（浏览器：懒加载内核 + 排盘引擎 + 紫微师内核 + 3D �
 Host 半必需注入只有 `tools` / `systemPrompt`，`webServer` / `llm` 走 `ctx.inject`
 按需等待，其余服务一律 `ctx.get(...)` 取（缺失时降级）。
 
-## 验证
+### 验证
 
 ```bash
 # 全量自检：9 组（内核与 host / 导出 / 路由 / 工具 / 差分 / SSE / 打包 / 界面约定 / v6 界面）
@@ -217,7 +264,10 @@ node verify/pack.mjs
 > `verify-tools.mjs` 需要本机安装的 DSH（真实 `dsh-tools`）。在没有 DSH 的机器/CI 上，
 > 用 `ZIWEI_ALLOW_SKIP=1` 会让它按退出码 3 跳过并明确标记「已跳过，未验证」。
 
-## 排盘口径（与来源产品对齐）
+### 排盘口径（与来源产品对齐）
+
+「来源产品」是作者自己的另一版排盘实现（独立版 `run-paipan.js`，未公开）。仓库里的 `verify/fixtures/paipan-reference.json`
+是从它捕获的 20 个用例的期望输出，公开 CI 用这份 fixture 逐字段比对。
 
 - **晚子时（校正后 23:00–23:59）按当日不换日**（`dayDivide: 'current'`），与来源产品
   runner 一致。工作台早期默认「按次日」，同一生辰会排出两张不同的盘——约 1/13 的出生
@@ -239,7 +289,7 @@ node verify/pack.mjs
   命宫身宫、命主身主、农历、干支、生肖都是**独立逐字段比对**，安星日一错必然暴露
   （把口径退回换日派会立刻报 16/20）。
 
-## 踩过的坑（改代码前先看）
+### 踩过的坑（改代码前先看）
 
 1. **插件不能 `import '@deepseek-ai/*'`。** 它是以 `link:` 装进 profile 的，运行时解析不到
    那些包。所有服务一律 `ctx.get(...)` 取；工具定义手工构造 `ToolDefinition`，消息也按
@@ -295,173 +345,7 @@ node verify/pack.mjs
     带进空态，动手的是用户点的那颗按钮；凡是「点了就会花钱/等几十秒」的动作，都别挂在
     打开浮层、切换页签、启动自动打开这类入口上。
 
-## 界面 v2 / v2.1（2026-10-30）
-
-### 盘面优先的自适应布局（v2）
-
-旧布局是 `330px 表单 + 1fr 盘面 + 300px 详情`，盘面是唯一可压缩列；旧响应式用
-`@media (max-width:1100px)` 看的是**视口**而不是**面板**宽度，1200 视口时仍认为「很宽」，
-盘面继续被压。改后：
-
-1. 用 ResizeObserver 实测面板宽度分三档（阈值按「侧栏出现后盘面仍有 720px」反推）：
-   - 窄（< 1072）：单列；出盘后盘面提到最前、收起的生辰条排到盘面之后；
-   - 中（1072–1393）：296px 左栏 + 盘面全宽，宫位详情在盘面下方；
-   - 宽（≥ 1394）：304px 左栏 + 盘面 + 300px 宫位详情右栏（sticky）。
-2. 详情不再抢盘面宽度：窄/中档详情卡移入盘面下方，按 `auto-fit` 排成多列信息卡。
-3. 宫格设为 CSS 容器（`container-type: inline-size`），宫名/主星/辅星/角标/中宫字号全部用
-   `cqw` + `clamp()`，窄盘不挤字、宽盘不空。
-4. 出盘后自动收起生辰表单（点「改生辰」展开）；「专注看盘」一键隐藏左栏与详情，
-   盘面放大到 820px（没有盘时不会进入专注态）。
-5. 视觉重做：金线外框 + 圆角宫格；中宫改为太极 + 命/身宫 · 五行局 · 生肖胶囊 + 起运；
-   命/身角标、庙旺、四化角标统一规格；空宫显示「空宫」；顶栏 sticky 毛玻璃 + 四柱胶囊。
-6. 修掉旧 token 拼写：`--dsw-alias-state-warning-primary` → `--dsw-alias-state-warn-primary`；
-   颜色只走 `--dsw-alias-*`，星曜/四化等内容色集中成插件级 CSS 变量。
-7. 兼容兜底：`cqw` / `color-mix()` 不支持时退回固定字号与 token 底色；
-   `prefers-reduced-motion` 下关闭过渡。
-
-### 解读改面板内阅读抽屉（v2.1）
-
-旧「紫微师解读」是 `position:fixed` 的整窗弹窗（宽 880px、距顶 48px），按视口定位，
-和工作台对不齐、窄窗口会压到左侧会话栏；按钮层级也混乱。改后：
-
-1. 弹窗 → **面板内右侧阅读抽屉**：宽度 `min(464px, 100%)`、高度等于面板高，从右侧滑入；
-   遮罩只盖工作台，窄面板下铺满全宽。面板拆成「不滚动外壳 `.zp-root` + 内部滚动层
-   `.zp-scroll`」，抽屉/设置绝对定位在外壳内，不受祖先 transform、侧栏拖拽影响。
-2. 设置改成面板内居中弹层，和抽屉共用 `.zp-overlay` 定位，Esc 可关。
-3. 顶栏按钮分层：次级工具（复制 / 写入会话）→ 分隔线 → 主行动「紫微师解读」→ 设置。
-   窄面板下次级按钮自动收成纯图标（悬停有 title）。
-4. 抽屉内部重排：头部（标题 / 速览-报告切换 / 新对话 / 关闭）→ 对话区（自动滚到底）→
-   底部工具条（复制 / 预览 / 导出 / 右侧「新会话解读」）→ 输入区 → 免责声明。
-5. 两个动作改名区分：顶栏「写入会话」= 只把命盘写进当前会话上下文；抽屉「新会话解读」
-   = 新建会话灌入命盘与解读。
-6. 空对话给三条可直接点的示例（事业财运 / 大限注意 / 完整鲲鹏报告）；
-   统一内联 SVG 图标（复制/同步/设置/关闭/发送/停止/预览/导出/交接/展开/杂曜）。
-
-> **诚实说明：以上界面改动未做浏览器实机视觉复核。** 本仓库的自动化验证是静态断言与
-> 假 DOM 可求值（`verify/verify.mjs` 会把 `client.js` 放进沙箱跑一遍），不能替代人眼。
-> 改 UI 的 PR 必须附浅色/深色截图或录屏，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
-### 界面 v3：时间导航与结构分区（2026-11-08）
-
-v2 的痛点是「把时间当成页面内容」：十二大限卡片列表和流年输入框都堆在盘面上方，盘面被挤下去；
-左栏三张同规格卡片 + 盘面 + 详情最多出现 5–7 种卡型；时间选择还不进解读上下文。
-v3 做两次分离：
-
-1. **时间离开内容 → 常驻 TimeBar**：本命 / 大限 / 流年三个模式分段；大限用
-   「‹ 段位 干支 宫位 › + 回到当前 + 下拉跳转」，流年用「‹ 年份 › + 今年」；
-   默认停在**当前大限 / 今年**（旧版默认第 0 段 = 3–12 岁）。十二大限列表与
-   年份输入条已退役，盘面不再被顶下去。
-2. **工具离开主 tab**：格局分析、星曜词典不再占模式页签，改为 TimeBar 右侧工具入口，
-   打开后占用工具页并提供「返回盘面」；模式页签固定 3 个。
-3. **左栏可收起**：AppBar 加左栏开关（`aria-expanded` / `aria-controls`），窄屏出盘后自动收起，
-   贴底行动条给「生辰 / 紫微师解读」；有盘后「排 盘」降为次按钮，HEAD 只保留一个主行动。
-4. **四档宽度，侧栏展开也不拉满**：narrow（<908 单列）/ compact（908–1071，左栏 264 + 盘面 600）/
-   mid（1072–1393）/ wide（≥1394，加详情 300）；全宽时左栏固定、盘面 ≤720，多出来的宽度只做对称留白；
-   解读抽屉仍限宽 464，不会因为 DSH 侧栏折叠而铺满屏幕。
-5. **深色可读性与细节**：白字填充改用专用 `--zp-fill-accent*`（深色白字对比度 2.72:1 → 5.52:1）；
-   mid/窄档详情卡限宽 760 居中；窄屏头部补命主摘要；空态收窄居中。
-6. **结构契约**：`data-region` 14/14 接线，`docs/ui-contract/layout.md` 的 TABBAR → TIMEBAR、
-   新增 BOTTOMBAR；完整设计与待办见 **[docs/design/v3-ui-redesign.md](docs/design/v3-ui-redesign.md)**，
-   可点击线框 **[docs/design/v3-wireframe.html](docs/design/v3-wireframe.html)**，
-   人眼验收清单 **[docs/design/v3-review-checklist.md](docs/design/v3-review-checklist.md)**。
-
-> **未做视觉复核**：v3 的结构改动有自动断言（8 组 247 项，1.6.0 实测）与契约审计，但本机无浏览器控制；
-> 合并前必须按 v3-review-checklist 真机走查（宽/中/窄、明暗、darwin 折叠、键盘）。
-
-### 界面 v3.2：解读抽屉降噪与精装报告表格（2026-11-11）
-
-用户反馈三处：导出的精装 HTML 里 markdown 表格没渲染；抽屉头部的「速览解读 / 鲲鹏报告」
-两个按钮点了没反应；抽屉信息密度大。改法：
-
-1. **报告表格**：`mdToHtml` 补 GFM 管道表格（表头 / 对齐 / 单元格 `<br>`）与 `---` 分隔线，
-   标题收口到 `h2–h4`；新增 `.md-table` 样式与打印分页保护。12 宫表、大限表、四化表恢复成表格。
-2. **两个按钮 → 两个真动作**：删除只在下次请求生效的模式分段；空态给「速览解读 / 完整鲲鹏报告」
-   两个一次点击就产出的动作；回答后工具条提供「完整报告」；首次打开抽屉且无对话时自动生成一次速览。
-3. **降噪**：删副标题、空态重复标题 / 引擎说明 / 三条建议；复制 / 预览 / 导出改图标按钮；
-   免责声明压成一行；placeholder 收短。对话流语义、焦点陷阱、预览子层与 Esc 逐层关闭不变。
-
-设计与取舍见 **[docs/design/v3.2-ai-drawer-and-report.md](docs/design/v3.2-ai-drawer-and-report.md)**。
-
-| 解读抽屉（速览回答 / 表格 / 工具条） | 空态（一行一个动作卡） |
-|---|---|
-| ![解读抽屉](docs/assets/v3.2-drawer-answer.jpg) | ![抽屉空态](docs/assets/v3.3-drawer-empty.png) |
-
-![精装报告表格](docs/assets/v3.2-report-table.jpg)
-
-> 截图用真实 `client.js` + React 在无头 Chrome 中物化渲染（面板 1400×960，2 倍像素），
-> 不是占位图；深色见 [docs/assets/v3.2-drawer-dark.jpg](docs/assets/v3.2-drawer-dark.jpg)。
-> 报告表格图为 Chrome A4 打印的第 2 页，可见 12 宫表、表头对齐与行不跨页。
-> 空态图是 v3.3 改版后按源码 CSS + 等效标记在无头 Chrome 静态渲染的（464×640），
-> 不是真实 React 面板的截图；真实面板以刷新后的界面为准。深色见
-> [docs/assets/v3.3-drawer-empty-dark.png](docs/assets/v3.3-drawer-empty-dark.png)。
-
-### 界面 v3.3：打开解读不再自动生成（2026-11-15）
-
-「紫微师解读」是入口，不是开工令。点开后抽屉停在空态：命盘已带入，看速览、要完整鲲鹏报告，
-还是直接问自己的问题，都由用户点。v3.2 的「每张盘首次打开抽屉自动发起一次速览」已撤回——
-没打招呼就先花掉一次模型生成，用户也来不及先看盘。换盘清空旧对话（不串盘）不变；
-`verify/verify.mjs` 的断言改成「点开抽屉不自动发起」。
-
-空态同时改版：两个动作不再是被拉满整行的大按钮（图标跑最左、文字居中、外面一圈虚线框），
-改成一行一个的动作卡——图标块 + 名称 + 一句说明 + 右侧箭头，块宽封顶 420 居中；
-首选动作只加品牌色描边与浅底，不做整块紫色。
-
-## 隐私与数据
-
-- **排盘在浏览器内完成**（引擎是纯函数），生辰不会因为「排盘」被发到 Host。
-- 「解读」会把**命盘文本（含出生四要素）**发给本机 Host 路由，再由 Host 交给
-  你配置的模型 provider。插件不额外向第三方上传数据；模型请求的数据路径属 DSH 会话本身。
-- 浏览器 localStorage 存：`ziwei-pro.form`（表单）、`ziwei-pro.library`（命盘库）、
-  `ziwei-pro.lastChart.v1`（上次命盘）、`ziwei-pro.readings.v2`（按命盘保存的当前对话与报告，
-  最多 20 张盘 / 每条对话 24 条消息；旧版的 `ziwei-pro.readings.v1` 读到时迁过来）、
-  `ziwei-pro.chats.v1`（按命盘保存的历史对话，每张盘最多 20 条）、`ziwei-pro.autopen`、
-  `ziwei-pro.showadj`、`ziwei-pro.sky`（首页 3D 星图开关）、`ziwei-pro.aswidth` 和 `ziwei-pro.aswide`（紫微师面板的宽度）、`ziwei-pro.v6`（一次性导入的标记）。
-  **不存 API Key**；旧版遗留的 `ziwei-workbench.apikey` 会在初始化时被自动清理。
-- 解读记录只在本机浏览器里，不上传；换设备 / 清浏览器数据后不会同步。
-- 诊断日志（`host-diag.log` / `interpret-diag.log`）只记录模型、档位、预算、结束原因、
-  耗时与 token 用量，不含生辰原文；`ZIWEI_DIAG=0` 关闭；两者都不会进 npm 包。
-- 详细威胁边界见 [SECURITY.md](SECURITY.md)。
-
-## 合规与免责
-
-- 报告与速览都强制带免责声明：
-  > 本内容基于中华传统文化（紫微斗数）体系生成，非现代科学结论，仅供参考。
-  > 涉及医疗 / 法律 / 投资 / 婚姻等具体决策，请咨询相关专业人士。
-- 红线写进人设：不预测寿命/死亡/重大疾病；不写「必会/一定/100%」；不替命主决断；
-  不写宿命语；财帛宫禁单边断。
-- 生辰与个人信息只用于本次排盘解读，不向第三方披露；不承诺「不存储」「阅后即焚」
-  这类无法证明的说法。
-- 本项目是**非官方**社区插件，与 DeepSeek / DSH 官方无隶属关系；不使用官方 logo。
-
-## 许可证与第三方声明
-
-- 本项目以 **MIT** 许可证发布，见 [LICENSE](LICENSE)。版权人署名（GitHub 账号 / 年份）
-  如需调整，发布前统一改 `LICENSE`、`package.json` 与文档中的示例。
-- 数据表 `lunarInfo` / `lTermInfo`（各 201 项）来自 **solarlunar 3.1.0（ISC，
-  Copyright (c) 2015, yize）**，经 vendored 到 `src/lunar-data.js` 并在构建时注入产物；
-  ISC 要求的版权声明与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- 排盘算法与 iztro（MIT）、lunar-lite（MIT）做过逐字段对照验证，但**未复制其代码**；
-  说明与来源链接同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- 首页 3D 星图用 **Three.js r128（MIT）**：原样放在 `vendor/three-r128.min.js`（构建时核对 SHA-384），
-  拼进 `client.js`；许可全文同样在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- 未打包任何字体；图标为本项目自绘（来源确认 TODO 见 notices）。
-
-## 联系作者
-
-- 功能问题、安装问题、使用反馈：优先开 [GitHub Issue](https://github.com/NeoJubao/dsh-ziwei/issues)。
-- 安全漏洞：请走 [SECURITY.md](SECURITY.md) 的 GitHub 私密报告渠道，**不要开公开 issue**。
-- 其他联系（合作 / 授权 / 媒体）：微信 `neo2025new`；邮箱 `neo2025new@gmail.com`
-  （均为公开联系方式，可能被爬虫抓取；请勿发送生辰等个人数据）。
-
-## 贡献 / 安全 / 版本
-
-- 贡献前读 [CONTRIBUTING.md](CONTRIBUTING.md)：构建命令、`ZIWEI_ALLOW_SKIP` 语义、
-  **UI 改动必须亲眼看的验收要求**、提交规范与范围约束。
-- 安全问题请走 [SECURITY.md](SECURITY.md) 的私密报告渠道，不要开公开 issue。
-- 变更记录见 [CHANGELOG.md](CHANGELOG.md)（Keep a Changelog 格式）。
-- 发布流程、npm OIDC、插件索引见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
-
-## 目录结构
+### 目录结构
 
 ```text
 ziwei-workbench/
