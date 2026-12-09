@@ -39,7 +39,7 @@
 |---|---|---|
 | [0001](0001-local-package-identity.md) | 仓库内包名固定为 `@local/ziwei-workbench`，发布名只在 `dist/` 副本里改写 | 已采纳 |
 | [0002](0002-reading-in-right-drawer.md) | 解读默认用右侧抽屉，报告是抽屉里的页签；不做宽屏并排 | 被 0003 取代 |
-| [0003](0003-assistant-panel-and-report-stage.md) | 紫微师改成右侧面板（宽屏并排），报告成为顶栏的一个页签 | 已采纳（v6 分支）；宽度被 0006 修订 |
-| [0004](0004-vendored-three-for-home-scene.md) | 首页 3D 场景用 Three.js r128，单文件入库，不加 npm 依赖 | 已采纳（v6 分支） |
-| [0005](0005-own-palette-and-theme.md) | 面板自带深浅两套配色，默认深色；不再读宿主的颜色变量 | 已采纳（v6 分支） |
-| [0006](0006-assistant-width-and-main-tier.md) | 紫微师面板的宽度可调，主区域单独分档 | 已采纳（`feat/novice-feedback`） |
+| [0003](0003-assistant-panel-and-report-stage.md) | 紫微师改成右侧面板（宽屏并排），报告成为顶栏的一个页签 | 已采纳（2.0.0）；宽度被 0006 修订 |
+| [0004](0004-vendored-three-for-home-scene.md) | 首页 3D 场景用 Three.js r128，单文件入库，不加 npm 依赖 | 已采纳（2.0.0） |
+| [0005](0005-own-palette-and-theme.md) | 面板自带深浅两套配色，默认深色；不再读宿主的颜色变量 | 已采纳（2.0.0） |
+| [0006](0006-assistant-width-and-main-tier.md) | 紫微师面板的宽度可调，主区域单独分档 | 已采纳（2.3.0） |

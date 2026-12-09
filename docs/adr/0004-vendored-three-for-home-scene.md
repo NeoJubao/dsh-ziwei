@@ -1,6 +1,6 @@
 # 0004：首页 3D 场景用 Three.js r128，单文件入库，不加 npm 依赖
 
-- 状态：已采纳（分支 `feature/v6-redesign`，未发布）
+- 状态：已采纳（随 2.0.0 发布，2026-11-22）
 - 日期：2026-11-19
 - 决策人：Neo（三个方案里选了"把 Three.js 放进仓库"）
 - 相关：`docs/specs/2026-11-19_v6-redesign.md` §4.2、§4.5；`THIRD_PARTY_NOTICES.md` §5

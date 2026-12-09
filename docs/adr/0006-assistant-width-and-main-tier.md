@@ -1,6 +1,6 @@
 # 0006：紫微师面板的宽度可调，主区域单独分档
 
-- 状态：已采纳（分支 `feat/novice-feedback`，未发布）
+- 状态：已采纳（随 2.3.0 发布，2026-12-09）
 - 日期：2026-12-08
 - 决策人：Neo（在 Plan mode 里选了「可拖 + 默认加宽 + 一键放大」，默认仍是标准态）
 - 相关：[2026-12-08_novice-feedback.md](../specs/2026-12-08_novice-feedback.md) §3.2、§4.4；修订 [0003](0003-assistant-panel-and-report-stage.md) 决定第 1 条里「宽 360px」这一点，0003 的其余部分不变
