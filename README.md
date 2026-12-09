@@ -484,7 +484,10 @@ ziwei-workbench/
 ├── scripts/              release-pack.mjs（发布副本）、vendor-lunar-data.mjs（重生成数据表）、
 │                         build-county-table.mjs（重生成县级经度表，原始数据不入库）
 ├── docs/                 INSTALL / PUBLISHING / ARCHITECTURE / ui-contract / design / assets
+│   └── specs/ plans/ adr/ runbooks/ retros/   需求、计划、决策、操作手册、复盘（各目录 README 写了命名规则）
 ├── .github/              CI、release（默认不执行）、Issue / PR 模板
+├── .claude/              Claude Code 项目级权限规则（settings.json）
+├── CLAUDE.md / REVIEW.md 给 AI 协作者的一页规则 / 给 AI 审查者的风险分级
 ├── LICENSE / THIRD_PARTY_NOTICES.md / CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / CODE_OF_CONDUCT.md
 └── audit/                本机审计底稿（.gitignore，不入公开仓库、不随包分发）
 ```

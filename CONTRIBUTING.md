@@ -74,7 +74,8 @@ node verify/diff-runner.mjs --write-fixture
    已在 `.gitignore` 里；不要 `git add -f` 绕过。
 7. **改前先看文档。** 架构看 `docs/ARCHITECTURE.md`，安装看 `docs/INSTALL.md`，
    发布看 `docs/PUBLISHING.md`；历史问题看 README「口径与踩过的坑」和 内部审计底稿（只读历史，
-   不要改审计报告）。
+   不要改审计报告）。实质改动先在 `docs/specs/` 写 spec、在 `docs/plans/` 写计划；
+   难以逆转的决定记到 `docs/adr/`。命名规则见各目录的 README。
 
 ## 新增自检脚本
 
