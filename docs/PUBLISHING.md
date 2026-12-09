@@ -86,10 +86,10 @@
   发布提交在 `feat/xiaoliuren-cast`，顺序和前两版一样；tag 和 GitHub Release 是 2026-12-03 建的，作者后来在本机执行的 `npm publish`
   （registry 记录的时间是 2026-12-05T07:18Z，2026-12-09 查到的）。§4 的第 2、3 步有没有做没有记录。
   README 的截图 2026-12-04 重拍过，那个提交随 2.3.0 一起进 `main`。
-- **`dsh-ziwei@2.3.0` 待发布（2026-12-09）**：出生地认到县级、城市那一步不拦人、紫微师面板可以拖宽和放大、去掉「在新会话里继续」、
-  1986–1991 年夏令时。发布提交在 `feat/novice-feedback`。顺序和前几版一样：推分支、跑 CI，`main` 快进到发布提交，打 `v2.3.0`、建 GitHub Release
-  （附 tarball，sha256 写在 Release 说明里），最后由作者执行 `npm publish dist/dsh-ziwei/dsh-ziwei-2.3.0.tgz --access public`
-  （2026-12-09 这台机器的 npm 没有登录，要先 `npm login`）。发布后按 §4 验证，并把本条改成「已发布」。README「界面预览」的截图还是 2.2.0 的，要重拍。
+- **npm 已发布 `dsh-ziwei@2.3.0`**（latest，2026-12-09；tag `v2.3.0` 与 GitHub Release 齐全）：出生地认到县级、城市那一步不拦人、紫微师面板可以拖宽和放大、去掉「在新会话里继续」、
+  1986–1991 年夏令时。发布提交在 `feat/novice-feedback`，顺序和前几版一样：推分支、跑 CI，`main` 快进到发布提交，打 `v2.3.0`、建 GitHub Release
+  （附 tarball，sha256 写在 Release 说明里），作者在本机执行的 `npm publish`（registry 记录的时间是 2026-12-09T08:48Z，当天查到的）。
+  §4 的第 2、3 步有没有做没有记录。README「界面预览」的截图还是 2.2.0 的，要重拍。
 - **从 1.x 升到 2.0.0 的路径没有实测**：1.6.0 面板里「检查更新」给的命令是 `dsh plugin … update dsh-ziwei`，
   它会不会越过 profile 里记下的 1.x 范围不确定；README、INSTALL、CHANGELOG 里写的是显式安装 `dsh-ziwei@2.0.0`。
 - **CI 已绿**：三平台 × Node 22/24（run `42480774977`，workflow `ci.yml`）；
