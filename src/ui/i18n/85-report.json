@@ -10,7 +10,8 @@
   "rvCntStopped": ["没写完", "Unfinished"],
   "rvCntDone": ["{chars} 字", "{chars} characters"],
   "rvNumerals": ["一,二,三,四,五,六,七,八,九,十,十一,十二,十三,十四", "1,2,3,4,5,6,7,8,9,10,11,12,13,14"],
-  "rvDownload": ["下载报告", "Download report"],
+  "rvDownload": ["下载网页版", "Download web page"],
+  "rvSavePdf": ["存为 PDF", "Save as PDF"],
   "rvCopy": ["复制全文", "Copy all"],
   "rvRedo": ["重新写", "Rewrite"],
   "rvRedoConfirm": ["确定重新写？旧的会被替换", "Rewrite? The current report will be replaced"],
@@ -34,5 +35,9 @@
   "rvQuoteLabel": ["报告里的一段", "From the report"],
   "rvDownloaded": ["已开始下载报告", "Report download started"],
   "rvDownloadFailed": ["下载失败：{reason}", "Download failed: {reason}"],
+  "rvPdfHint": ["在打印窗口里选「存储为 PDF」（Windows 选 Microsoft Print to PDF）", "In the print dialog, choose Save as PDF (on Windows: Microsoft Print to PDF)"],
+  "rvPdfFailed": ["没能打开打印窗口：{reason}。可以先下载网页版，用浏览器打开后打印", "Couldn't open the print dialog: {reason}. Download the web page and print it from a browser instead"],
+  "rvPdfBlocked": ["这里不允许打印", "printing is blocked here"],
+  "rvPrintFrame": ["报告打印稿", "Report for printing"],
   "rvCopied": ["已复制全文", "Report copied"]
 }

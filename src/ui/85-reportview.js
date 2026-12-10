@@ -11,10 +11,13 @@
  *   （{ part, offset, end }），滚动时用 requestAnimationFrame 节流写进去，effect 清理时再记一次；
  *   舞台重新显示、面板重新挂载时在 layout effect 里回到原处。目录高亮（aria-current）就是 readPos.part。
  *   写完时状态栏消失、阅读栏往上长一截：补回那段高度，屏幕上的字不跳。
- * - 下载 / 复制 / 问这段：下载用临时 <a download> + blob 链接（宿主不让 window.open 或跳转到 blob），
+ * - 下载 / 存为 PDF / 复制 / 问这段：下载网页版用临时 <a download> + blob 链接（宿主不让 window.open 或跳转到 blob），
  *   文件名「人生鲲鹏计划_<称呼>_<yyyymmdd>.html」。品牌名只在导出文件里，面板上叫「完整报告」。
+ *   存为 PDF（docs/specs/2026-12-10_report-pdf-download.md）：同一份导出文件放进面板里看不见的 iframe，调它的 print()，
+ *   用户在系统打印窗口里选「存储为 PDF」。PDF 由 Chromium 的打印引擎生成：字形子集嵌进文件、带 ToUnicode，
+ *   所以哪里打开都不乱码、字能复制。版式就是导出文件的打印版式（30-report 的 PRINT_CSS）。
  * 组件：ReportStage（舞台）> ReportToc、ReportBar、ReportDoc（> ReportTop、ReportSections > ReportSection）或 ReportEmpty。
- * 自检用的纯函数挂在 ZWUI 上：rvShouldStick、rvChunks、rvSectionView、rvOutline、rvSafeName、rvFileName、rvPickPlace、rvUnwritten。
+ * 自检用的纯函数挂在 ZWUI 上：rvShouldStick、rvChunks、rvSectionView、rvOutline、rvSafeName、rvFileBase、rvFileName、rvPickPlace、rvUnwritten。
  * ================================================================ */
 
 const RV_STICK_PX = 80;      /* 离底部不到这么多才跟随 */
@@ -25,6 +28,13 @@ const RV_PICK_MIN = 4;
 const RV_QUOTE_MAX = 600;
 const RV_NAME_MAX = 64;
 const RV_REVOKE_MS = 1000;
+/* 存为 PDF 用的 iframe：sandbox 只给 allow-same-origin（要读写它的文档）和 allow-modals（没有它 print() 会被忽略），
+   不给脚本；放进去的导出文件也不带那段屏幕用的小脚本（buildReportHtml 的 script: false），控制台不会报「脚本被拦」。不能 display:none / visibility:hidden（可能影响打印）：
+   放在负坐标、按 A4 的大小（794 × 1123），整个框都在负区域，不会撑出任何滚动区域。 */
+const RV_PRINT_SANDBOX = 'allow-same-origin allow-modals';
+const RV_PRINT_STYLE = 'position:absolute;left:-10000px;top:-10000px;width:794px;height:1123px;border:0;pointer-events:none';
+/* print() 不到这么久就返回、又没有 beforeprint：打印被宿主拦了（人点取消不会这么快） */
+const RV_PRINT_BLOCKED_MS = 300;
 /* 和 ZWREPORT.splitSections 的分部规则一样：「## 标题」开一个部分；末行只有 # 记号（标题还没写出字）时先不算 */
 const RV_HEADING = /^##\s+(.+?)\s*$/;
 const RV_BARE = /^#{1,6}\s*$/;
@@ -109,9 +119,14 @@ function rvPad2(n) {
   return ('0' + n).slice(-2);
 }
 
-function rvFileName(name, ymd) {
+/* 不带扩展名的文件名：网页版加 .html；存为 PDF 时当打印文档的标题（打印窗口拿它做默认文件名） */
+function rvFileBase(name, ymd) {
   const nm = rvSafeName(name) || rvSafeName(t('headUnnamed'));
-  return RV_FILE_BRAND + '_' + nm + '_' + ymd.y + rvPad2(ymd.m) + rvPad2(ymd.d) + '.html';
+  return RV_FILE_BRAND + '_' + nm + '_' + ymd.y + rvPad2(ymd.m) + rvPad2(ymd.d);
+}
+
+function rvFileName(name, ymd) {
+  return rvFileBase(name, ymd) + '.html';
 }
 
 /* 「问这段」放在选区右下方（ZWUI.pickPoint 管最小边距），不出阅读栏。按钮在 .zp-rmain 里，不随正文滚动 */
@@ -375,6 +390,101 @@ function rvDownload(store) {
   return true;
 }
 
+/* ---------------- 存为 PDF ---------------- */
+function rvClock() {
+  try {
+    if (typeof window !== 'undefined' && window.performance && typeof window.performance.now === 'function') return window.performance.now();
+  } catch (e) { /* ignore */ }
+  return Date.now();
+}
+
+/* 撤掉这一次打印的 iframe（只撤一次）；jobRef 指着它时清空 */
+function rvEndPrint(job, jobRef) {
+  if (!job) return;
+  if (jobRef && jobRef.current === job) jobRef.current = null;
+  if (job.done) return;
+  job.done = true;
+  try { if (job.frame && job.frame.parentNode) job.frame.parentNode.removeChild(job.frame); } catch (e) { /* ignore */ }
+}
+
+/**
+ * 存为 PDF：导出文件放进 host（报告目录卡片）里看不见的 iframe，加载完、字体就绪后调它的 print()。
+ * 提示在点击时就出：print() 会阻塞到打印窗口关掉，那之后界面才刷新。iframe 在 afterprint、下一次打印、
+ * 报告页卸载时撤；print() 返回时不撤（在异步实现打印的环境里会把打印打断）。
+ * busy(true / false)：从点击到 print() 返回，按钮不能再点。返回 true 表示开始了。
+ */
+function rvPrintPdf(store, host, jobRef, busy) {
+  const prev = jobRef.current;
+  if (prev && !prev.done && !prev.printed) return false;
+  const c = rvCurrentOf(store);
+  const chart = c.entry ? store.chartOf(c.entry) : null;
+  const md = c.rep ? String(c.rep.text || '') : '';
+  if (!chart || !/\S/.test(md) || !host) return false;
+  rvEndPrint(prev, jobRef);
+  const job = { frame: null, done: false, printed: false };
+  const fail = function (e) {
+    rvEndPrint(job, jobRef);
+    busy(false);
+    store.showToast(t('rvPdfFailed', { reason: String((e && e.message) || e) }), { error: true });
+  };
+  let base;
+  try {
+    const meta = rvMetaOf(c.entry, chart);
+    const html = ZWREPORT.buildReportHtml(meta, md, { script: false });
+    base = rvFileBase(meta.name, store.todayOf());
+    const frame = document.createElement('iframe');
+    frame.setAttribute('title', t('rvPrintFrame'));
+    frame.setAttribute('sandbox', RV_PRINT_SANDBOX);
+    frame.setAttribute('aria-hidden', 'true');
+    frame.setAttribute('tabindex', '-1');
+    frame.setAttribute('style', RV_PRINT_STYLE);
+    frame.srcdoc = html;
+    frame.onload = function () { rvPrintLoaded(job, base, fail, busy); };
+    job.frame = frame;
+    jobRef.current = job;
+    host.appendChild(frame);
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+  busy(true);
+  store.showToast(t('rvPdfHint'));
+  return true;
+}
+
+function rvPrintLoaded(job, base, fail, busy) {
+  /* load 只认第一次：再来一次（比如 iframe 被重新导航）也不会打印第二遍 */
+  if (job.done || job.loaded) return;
+  job.loaded = true;
+  const frame = job.frame;
+  let w = null, d = null;
+  try {
+    w = frame.contentWindow || null;
+    d = frame.contentDocument || (w && w.document) || null;
+  } catch (e) { d = null; }
+  if (!w || !d) { fail(new Error('no document')); return; }
+  const ready = d.fonts && d.fonts.ready ? d.fonts.ready : null;
+  Promise.resolve(ready).catch(function () { return null; }).then(function () {
+    if (job.done) return;
+    let began = false;
+    try {
+      w.addEventListener('beforeprint', function () { began = true; });
+      w.addEventListener('afterprint', function () { rvEndPrint(job); });
+      d.title = base;
+    } catch (e) { fail(e); return; }
+    const back = typeof document !== 'undefined' ? document.activeElement : null;
+    const t0 = rvClock();
+    try {
+      if (typeof w.focus === 'function') w.focus();
+      w.print();
+    } catch (e) { fail(e); return; }
+    job.printed = true;
+    if (!began && rvClock() - t0 < RV_PRINT_BLOCKED_MS) { fail(new Error(t('rvPdfBlocked'))); return; }
+    busy(false);
+    try { if (back && typeof back.focus === 'function') back.focus(); } catch (e) { /* ignore */ }
+  });
+}
+
 function rvCopyAll(store) {
   const c = rvCurrentOf(store);
   const md = c.rep ? String(c.rep.text || '') : '';
@@ -422,6 +532,13 @@ function ReportToc(props) {
   const o = useStore(rvTocOf);
   const store = appStore();
   const navRef = useRef(null);
+  const cardRef = useRef(null);
+  const printRef = useRef(null);
+  const [printing, setPrinting] = useState(false);
+  /* 卸载（切到别的面板）时撤掉还留着的打印 iframe */
+  useEffect(function () {
+    return function () { rvEndPrint(printRef.current, printRef); };
+  }, []);
   const items = useMemo(function () { return rvTocItems(o); }, [o.phase, o.heads, o.lead, o.done, o.marks]);
   const active = rvActiveOf(items, o.part);
   useEffect(function () {
@@ -438,7 +555,7 @@ function ReportToc(props) {
   };
   const cnt = o.phase === 'done' ? t('rvCntDone', { chars: rvGroup(o.chars) })
     : o.phase === 'writing' ? t('rvWriting') : o.phase === 'stopped' ? t('rvCntStopped') : t('rvCntIdle');
-  return h('section', { className: 'zp-card zp-rtoc', 'data-region': 'REPORT_TOC' },
+  return h('section', { className: 'zp-card zp-rtoc', 'data-region': 'REPORT_TOC', ref: cardRef },
     h('div', { className: 'zp-card-h' }, h('h3', null, t('rvTitle')), h('span', { className: 'zp-cnt' }, cnt)),
     h('nav', { className: 'zp-toc', 'aria-label': t('rvToc'), ref: navRef }, items.map(function (it) {
       return h('button', {
@@ -452,6 +569,11 @@ function ReportToc(props) {
       it.state === 'zp-now' ? h('span', { className: 'zp-toc-now' }, t('rvWriting')) : null);
     })),
     o.phase === 'done' ? h('div', { className: 'zp-card-f' },
+      h('button', {
+        className: 'zp-btn', type: 'button',
+        disabled: printing ? true : undefined, 'aria-busy': printing ? 'true' : undefined,
+        onClick: function () { rvPrintPdf(store, cardRef.current, printRef, setPrinting); }
+      }, t('rvSavePdf')),
       h('button', { className: 'zp-btn', type: 'button', onClick: function () { rvDownload(store); } }, t('rvDownload')),
       h('button', { className: 'zp-btn', type: 'button', onClick: function () { rvCopyAll(store); } }, t('rvCopy')),
       h(ConfirmButton, {
@@ -693,6 +815,7 @@ ZWUI.rvChunks = rvChunks;
 ZWUI.rvSectionView = rvSectionView;
 ZWUI.rvOutline = rvOutlineOf;
 ZWUI.rvSafeName = rvSafeName;
+ZWUI.rvFileBase = rvFileBase;
 ZWUI.rvFileName = rvFileName;
 ZWUI.rvPickPlace = rvPickPlace;
 ZWUI.rvUnwritten = rvUnwritten;

@@ -148,6 +148,9 @@ export default async function reportView(t) {
     eq('rvSafeName：去掉文件名里的非法字符和控制字符、合并空白', U.rvSafeName('a/b:c*?"<>|d\u0001\te  f\\g'), 'abcd e fg');
     eq('rvFileName：人生鲲鹏计划_<称呼>_<yyyymmdd>.html', U.rvFileName('甲/乙', { y: 2026, m: 11, d: 9 }), '人生鲲鹏计划_甲乙_20261109.html');
     eq('rvFileName：称呼清理后为空时用「未命名」', U.rvFileName(' :*? ', { y: 2026, m: 1, d: 19 }), '人生鲲鹏计划_未命名_20260119.html');
+    eq('rvFileBase：不带扩展名的文件名（存为 PDF 时当打印文档的标题），rvFileName = rvFileBase + .html',
+      typeof U.rvFileBase === 'function' ? [U.rvFileBase('甲/乙', { y: 2026, m: 11, d: 9 }), U.rvFileBase('', { y: 2026, m: 1, d: 19 })] : '没有 rvFileBase',
+      ['人生鲲鹏计划_甲乙_20261109', '人生鲲鹏计划_未命名_20260119']);
     const box = { left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 };
     eq('rvPickPlace：放在选区右下方（经 ZWUi.pickPoint），不出阅读栏',
       [U.rvPickPlace({ left: 100, right: 300, top: 200, bottom: 220 }, box), U.rvPickPlace({ left: 700, right: 799, top: 580, bottom: 598 }, box), U.rvPickPlace({ left: 0, right: 10, top: 0, bottom: 4 }, box)],
@@ -363,9 +366,9 @@ export default async function reportView(t) {
     const its = items();
     eq('目录：以正文里的实际标题为准（有编号的出编号，十二字心法没有编号），开头那段不进目录',
       [tocText(), text(find(its[14], (n) => n.type === 'i')[0])], [[...NUMS14.map((n, i) => n + TITLES14[i]), '十二字心法'], '']);
-    eq('目录计数是字数；底部：下载报告、复制全文、重新写（zp-link）',
+    eq('目录计数是字数；底部：存为 PDF、下载网页版、复制全文、重新写（zp-link）',
       [text(findByClass(tocEl(), 'zp-cnt')[0]), footBtns().map((n) => [text(n), classesOf(n)])],
-      [`${group(charsOf(rep.text))} 字`, [['下载报告', ['zp-btn']], ['复制全文', ['zp-btn']], ['重新写', ['zp-link']]]]);
+      [`${group(charsOf(rep.text))} 字`, [['存为 PDF', ['zp-btn']], ['下载网页版', ['zp-btn']], ['复制全文', ['zp-btn']], ['重新写', ['zp-link']]]]);
     eq('在看着的时候写完：不弹「查看」提示', store.getState().session.toast, null);
     const buttons = find(stageEl(), (n) => n.type === 'button');
     ok(`报告舞台里每个按钮都有文字或 aria-label（${buttons.length} 个）`, buttons.length > 0 && buttons.every((n) => text(n).trim() || attr(n, 'aria-label')));
@@ -444,7 +447,7 @@ export default async function reportView(t) {
     const realCreate = doc.createElement;
     doc.createElement = (tag) => ({ tagName: String(tag).toUpperCase(), parentNode: null, click() { clicks.push({ href: this.href, download: this.download, attached: attached.includes(this) }); } });
     timers.pending.clear();
-    rt.click(btnIn(tocEl(), '下载报告'));
+    rt.click(btnIn(tocEl(), '下载网页版'));
     const meta = calls[0] && calls[0][0];
     eq('下载：调 buildReportHtml(meta, report.text) 一次；meta 是这张盘的排盘结果、称呼、出生地、职业、性别',
       [calls.length, !!meta && meta.chart === store.currentChart(), meta && meta.name, meta && meta.place, meta && meta.occupation, meta && meta.gender, calls[0] && calls[0][1] === store.reading().report.text],
@@ -456,7 +459,7 @@ export default async function reportView(t) {
     timers.runAll();
     eq('稍后撤销 blob 链接、摘掉临时链接', [revoked, attached.length], [['blob:zw-1'], 0]);
     R.buildReportHtml = () => { throw new Error('坏了'); };
-    rt.click(btnIn(tocEl(), '下载报告'));
+    rt.click(btnIn(tocEl(), '下载网页版'));
     const tf = store.getState().session.toast;
     eq('生成失败：出错的提示（带原因），不点链接', [tf && tf.text, tf && tf.error, clicks.length], ['下载失败：坏了', true, 1]);
     R.buildReportHtml = realBuild;
@@ -475,6 +478,141 @@ export default async function reportView(t) {
     eq('剪贴板被拒：出错的提示', [t2 && t2.text, t2 && t2.error], ['复制失败，请手动选择文本', true]);
     store.dismissToast();
     store.renameChart(entry.id, '甲');
+    rt.flush();
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* 存为 PDF（spec docs/specs/2026-12-10_report-pdf-download.md §3）：导出文件放进面板里看不见的 iframe，调它的 print()。
+     假 iframe：onload 由测试触发；contentWindow 的 print / focus / 事件可控；时钟走 window.performance.now。
+     目录卡片的节点补上 appendChild / removeChild，记下挂在它下面的 iframe。 */
+  section('v6 报告页：存为 PDF');
+  const pdfKids = [];
+  await guard('存为 PDF', async () => {
+    const card = tocEl().node;
+    card.appendChild = (el) => { el.parentNode = card; pdfKids.push(el); return el; };
+    card.removeChild = (el) => { const i = pdfKids.indexOf(el); if (i >= 0) pdfKids.splice(i, 1); el.parentNode = null; return el; };
+    const doc = loaded.document;
+    const realCreate = doc.createElement;
+    const realPerf = win.performance;
+    const realBuild = R.buildReportHtml;
+    let clock = 1000;
+    win.performance = { now: () => clock };
+    /* 正常：先 beforeprint（打印窗口出来之前），人在窗口里停 2 秒，关掉后 afterprint */
+    const normal = (w) => { w.fire('beforeprint'); clock += 2000; w.fire('afterprint'); };
+    let printImpl = normal;
+    const made = [];
+    doc.createElement = (tag) => {
+      const listeners = {};
+      const w = {
+        prints: 0, focuses: 0,
+        addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+        removeEventListener(type, fn) { const l = listeners[type] || []; const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); },
+        fire(type) { (listeners[type] || []).slice().forEach((f) => f({ type })); },
+        focus() { this.focuses += 1; },
+        print() { this.prints += 1; printImpl(this); }
+      };
+      const el = {
+        tagName: String(tag).toUpperCase(), parentNode: null, attrs: {}, srcdoc: '', onload: null,
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+        contentWindow: w,
+        contentDocument: { title: '人生鲲鹏计划 · 甲', fonts: { ready: Promise.resolve() } }
+      };
+      made.push(el);
+      return el;
+    };
+    const calls = [];
+    R.buildReportHtml = (meta, md, opts) => { calls.push([meta, md, opts]); return '<!DOCTYPE html><title>t</title><p>doc</p>'; };
+    const pdfBtn = () => btnIn(tocEl(), '存为 PDF');
+    const toast = () => { const x = store.getState().session.toast; return x ? [x.text, !!x.error] : null; };
+    const HINT = '在打印窗口里选「存储为 PDF」（Windows 选 Microsoft Print to PDF）';
+    const FAIL = (why) => `没能打开打印窗口：${why}。可以先下载网页版，用浏览器打开后打印`;
+    const load = async (el) => { el.onload(); await settle(); rt.flush(); };
+    store.dismissToast();
+    rt.flush();
+
+    /* 正常的一次 */
+    rt.click(pdfBtn());
+    const f1 = made[0];
+    eq('点「存为 PDF」：建一个 iframe，挂在目录卡片里（不挂 document.body）',
+      [made.length, f1 && f1.tagName, pdfKids.length, !!f1 && f1.parentNode === card], [1, 'IFRAME', 1, true]);
+    const st = (f1 && f1.attrs.style) || '';
+    eq('iframe：sandbox 只给 allow-same-origin allow-modals（不给脚本）；有 title、aria-hidden、tabindex=-1；放在负坐标，不用 display:none / visibility:hidden',
+      f1 && [f1.attrs.sandbox, !!f1.attrs.title, f1.attrs['aria-hidden'], f1.attrs.tabindex, /left:\s*-\d+px/.test(st) && /top:\s*-\d+px/.test(st), /display\s*:\s*none|visibility\s*:\s*hidden/.test(st)],
+      ['allow-same-origin allow-modals', true, 'true', '-1', true, false]);
+    const meta = calls[0] && calls[0][0];
+    eq('srcdoc 是 buildReportHtml(meta, report.text, { script: false })（iframe 不许跑脚本，就不带）；meta 和网页版下载的一样（这张盘的排盘结果、称呼、出生地、职业、性别）',
+      [calls.length, f1 && f1.srcdoc, !!meta && meta.chart === store.currentChart(), meta && meta.name, meta && meta.place, meta && meta.occupation, meta && meta.gender, calls[0] && calls[0][1] === store.reading().report.text, calls[0] && calls[0][2]],
+      [1, '<!DOCTYPE html><title>t</title><p>doc</p>', true, '甲', '', '', 'male', true, { script: false }]);
+    eq('点下去就出提示（print() 一阻塞界面就不刷新，所以提示要先出）；按钮不能再点（disabled、aria-busy）；还没调 print()',
+      [toast(), attr(pdfBtn(), 'disabled'), attr(pdfBtn(), 'aria-busy'), f1 && f1.contentWindow.prints], [[HINT, false], true, 'true', 0]);
+    rt.click(pdfBtn());
+    eq('打印引擎还在准备时再点：不会建第二个 iframe', [made.length, pdfKids.length], [1, 1]);
+    await load(f1);
+    eq('加载完、字体就绪：文档标题设成文件名（打印窗口的默认文件名）；先 focus 再 print() 一次',
+      [f1.contentDocument.title, f1.contentWindow.focuses, f1.contentWindow.prints], ['人生鲲鹏计划_甲_20261119', 1, 1]);
+    eq('打印窗口关掉（afterprint）：撤掉 iframe；按钮恢复；没有出错的提示',
+      [pdfKids.length, f1.parentNode, attr(pdfBtn(), 'disabled'), attr(pdfBtn(), 'aria-busy'), toast()], [0, null, undefined, undefined, [HINT, false]]);
+    await load(f1);
+    eq('同一个 iframe 再来一次 load：不会打印第二遍', f1.contentWindow.prints, 1);
+
+    /* 人在窗口里点了取消：没有 afterprint，但过了 300ms 以上 → 不报错；iframe 留到下一次打印 */
+    printImpl = (w) => { w.fire('beforeprint'); clock += 1500; };
+    store.dismissToast();
+    rt.click(pdfBtn());
+    const f2 = made[1];
+    await load(f2);
+    eq('取消（有 beforeprint、没有 afterprint）：不报错，按钮恢复；iframe 先留着',
+      [f2.contentWindow.prints, toast(), attr(pdfBtn(), 'disabled'), pdfKids.length], [1, [HINT, false], undefined, 1]);
+    printImpl = (w) => { clock += 1500; };
+    rt.click(pdfBtn());
+    const f3 = made[2];
+    eq('再点一次：上一个 iframe 撤掉（只撤一次），挂上新的', [f2.parentNode, pdfKids.length, pdfKids[0] === f3], [null, 1, true]);
+    await load(f3);
+    eq('窗口开了 1.5 秒、没有 beforeprint（Electron 里取消可能这样）：不报错', [toast(), pdfKids.length], [[HINT, false], 1]);
+
+    /* 宿主拦了打印：print() 立刻返回，也没有 beforeprint */
+    printImpl = () => {};
+    rt.click(pdfBtn());
+    const f4 = made[3];
+    eq('新的一次先撤掉上一个', [f3.parentNode, pdfKids.length], [null, 1]);
+    await load(f4);
+    eq('print() 不到 300ms 返回、没有 beforeprint：出错的提示（这里不允许打印），撤掉 iframe，按钮恢复',
+      [toast(), pdfKids.length, attr(pdfBtn(), 'disabled')], [[FAIL('这里不允许打印'), true], 0, undefined]);
+
+    /* print() 抛错 */
+    printImpl = () => { throw new Error('denied'); };
+    rt.click(pdfBtn());
+    await load(made[4]);
+    eq('print() 抛错：出错的提示带原因，撤掉 iframe，按钮恢复', [toast(), pdfKids.length, attr(pdfBtn(), 'disabled')], [[FAIL('denied'), true], 0, undefined]);
+
+    /* 生成全文就失败 */
+    R.buildReportHtml = () => { throw new Error('坏了'); };
+    rt.click(pdfBtn());
+    eq('生成导出文件抛错：出错的提示，不建 iframe，按钮可以再点', [toast(), made.length, pdfKids.length, attr(pdfBtn(), 'disabled')], [[FAIL('坏了'), true], 5, 0, undefined]);
+    R.buildReportHtml = () => '<!DOCTYPE html><title>t</title>';
+
+    /* iframe 里读不到文档 */
+    rt.click(pdfBtn());
+    const f6 = made[5];
+    f6.contentDocument = null;
+    f6.contentWindow.document = null;
+    await load(f6);
+    eq('iframe 里读不到文档：出错的提示，撤掉 iframe', [toast() && toast()[1], f6.contentWindow.prints, pdfKids.length], [true, 0, 0]);
+
+    /* 留一个没有 afterprint 的 iframe：卸载报告页（切到别的面板）时撤 */
+    printImpl = (w) => { w.fire('beforeprint'); clock += 1500; };
+    rt.click(pdfBtn());
+    await load(made[6]);
+    const before = pdfKids.length;
+    rt.unmount();
+    eq('卸载报告页时撤掉还留着的那个 iframe（卸载前 1 个，卸载后 0 个）', [before, pdfKids.length, made[6].parentNode], [1, 0, null]);
+    rt.mount(h(env.Main));
+
+    store.dismissToast();
+    R.buildReportHtml = realBuild;
+    doc.createElement = realCreate;
+    win.performance = realPerf;
     rt.flush();
   });
 

@@ -448,15 +448,17 @@ const ZWREPORT = (function () {
   /**
    * 导出文件：自带样式的单个 HTML，不依赖任何外部资源。屏幕上跟随系统深浅色，打印一律浅色。
    * meta：{ chart, name, place, occupation, gender }（和 v5 相同）；md：报告全文。文件名由调用方拼。
+   * opts.script === false：不带那段内联脚本（存为 PDF 时放进不许跑脚本的 iframe 打印，见 85-reportview），其余逐字节相同。
    */
-  function buildReportHtml(meta, md) {
+  function buildReportHtml(meta, md, opts) {
     meta = meta || {};
+    const script = !(opts && opts.script === false);
     const name = String(meta.name || '').trim() || '未命名';
     return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>人生鲲鹏计划 · ' + escHtml(name) + '</title><style>' +
       ':root{color-scheme:light dark;' + FONTS + '}:root{' + LIGHT + '}@media screen and (prefers-color-scheme:dark){:root{' + DARK + '}}' +
       minifyCss(PROSE_CSS) + DOC_CSS + PRINT_CSS +
-      '</style></head><body>' + docBody(meta, md) + '<script>' + DOC_SCRIPT + '</script></body></html>';
+      '</style></head><body>' + docBody(meta, md) + (script ? '<script>' + DOC_SCRIPT + '</script>' : '') + '</body></html>';
   }
 
   return {

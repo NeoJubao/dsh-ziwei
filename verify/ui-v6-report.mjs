@@ -287,6 +287,14 @@ export default async function report(t) {
     doc.includes('&lt;img src=x onerror=1&gt;') && doc.includes('&quot;&gt;&lt;svg onload=1&gt;') && doc.includes('&lt;img onerror=1&gt;'));
   const scripts = [...doc.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
   ok('只有一段内联脚本（打印按钮、目录高亮），没有 <script src', scripts.length === 1 && scripts[0] === '<script>', scripts.join(' '));
+  /* 存为 PDF（spec 2026-12-10_report-pdf-download）：打印用的那一份放进不许跑脚本的 iframe，不带脚本，省得控制台报「脚本被拦」 */
+  const bare = R.buildReportHtml(meta, SAMPLE_MD + '\n\n<img onerror=1>', { script: false });
+  const withoutScript = doc.replace(/<script>[\s\S]*?<\/script>/, '');
+  ok('buildReportHtml(meta, md, { script: false })：和默认输出只差那一段内联脚本，其余逐字节相同',
+    !/<script\b/i.test(bare) && withoutScript !== doc && bare === withoutScript && bare.endsWith('</body></html>'),
+    `bare ${bare.length} / doc ${doc.length} / 去掉脚本 ${withoutScript.length}`);
+  ok('不传第三个参数、或传 { script: true }：输出和以前一样（带脚本）',
+    R.buildReportHtml(meta, SAMPLE_MD + '\n\n<img onerror=1>', { script: true }) === doc && R.buildReportHtml(meta, SAMPLE_MD + '\n\n<img onerror=1>', {}) === doc);
   const noNs = doc.split('http://www.w3.org/2000/svg').join('');
   ok('不依赖外部资源：除 SVG 命名空间外没有 http，没有 <link、@import、外部 url(',
     !/https?:/i.test(noNs) && !/<link\b/i.test(doc) && !/@import/i.test(doc) && [...doc.matchAll(/url\(([^)]*)\)/g)].every((m) => /^#/.test(m[1])),
