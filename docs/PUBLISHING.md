@@ -54,6 +54,9 @@
       要看的：引导问答里填县名、重名的区、查不到的名字；1986–1991 年夏天的钟点在确认步和生辰表单里的夏令时说明和开关，
       中宫的「夏令时」一项；拖紫微师的左边缘、放大和还原，拖到主区域换成窄档排法；会话里让 agent 带 `dst` 调 `ziwei_paipan`。
       浅色和深色、窄 / 中 / 宽三档。这一格由作者勾。
+- [ ] **2.4.0 真机走查**：「存为 PDF」只在本机无界面 Chrome、预览壳和自动断言里验过。要看的：DSH 桌面端在报告页点「存为 PDF」
+      会不会弹出系统打印窗口（Electron 里是不是放行 `print()`），选「存储为 PDF」存下来的文件中文对不对、能不能复制；
+      打印窗口里点取消之后面板是否正常。浅色和深色、窄 / 中 / 宽三档的底栏。这一格由作者勾。
 - [x] **干净环境安装冒烟（配置层）**：2026-11-08 用 `DSH_HOME=/tmp/dsh-smoke-home` 新建 `smoke` profile，
       对发布 tarball 执行 `dsh plugin --profile smoke add <tgz>`，`dsh --profile smoke --dump-config`
       已出现 `# == dsh-ziwei` 与 bundle 行；**未做 GUI 启动/点击**。
@@ -90,6 +93,9 @@
   1986–1991 年夏令时。发布提交在 `feat/novice-feedback`，顺序和前几版一样：推分支、跑 CI，`main` 快进到发布提交，打 `v2.3.0`、建 GitHub Release
   （附 tarball，sha256 写在 Release 说明里），作者在本机执行的 `npm publish`（registry 记录的时间是 2026-12-09T08:48Z，当天查到的）。
   §4 的第 2、3 步有没有做没有记录。README「界面预览」的截图还是 2.2.0 的，要重拍。
+- **`dsh-ziwei@2.4.0` 待发布**（2026-12-11）：报告页「存为 PDF」（系统打印窗口，文字能复制、中文不乱码），原来的「下载报告」改名「下载网页版」。
+  只改了面板这一半。发布提交在 `NeoJubao/feature-report-pdf-download`，顺序和前几版一样；这一版在打 tag 之前多一道：
+  作者先在真实 DSH 桌面端点一次「存为 PDF」，确认弹出打印窗口。`npm publish dist/dsh-ziwei/dsh-ziwei-2.4.0.tgz --access public` 由作者执行。
 - **从 1.x 升到 2.0.0 的路径没有实测**：1.6.0 面板里「检查更新」给的命令是 `dsh plugin … update dsh-ziwei`，
   它会不会越过 profile 里记下的 1.x 范围不确定；README、INSTALL、CHANGELOG 里写的是显式安装 `dsh-ziwei@2.0.0`。
 - **CI 已绿**：三平台 × Node 22/24（run `42480774977`，workflow `ci.yml`）；

@@ -62,7 +62,7 @@ dsh --profile <profile> --dump-config | grep -F "# == @local/ziwei-workbench"
 ```text
 plugin_manager({
   action: 'install_bundle',
-  target: '/绝对路径/dist/dsh-ziwei/dsh-ziwei-2.3.0.tgz'
+  target: '/绝对路径/dist/dsh-ziwei/dsh-ziwei-2.4.0.tgz'
 })
 ```
 
@@ -82,7 +82,7 @@ plugin_manager({
 ### 3.1 从 npm 安装
 
 ```bash
-dsh plugin --profile <profile> add dsh-ziwei@2.3.0
+dsh plugin --profile <profile> add dsh-ziwei@2.4.0
 ```
 
 或在 DSH Web **Settings → Plugins → Add plugin** 里输入包名安装。装完**手动重启 DSH**，
@@ -109,7 +109,7 @@ dsh plugin --profile <profile> add dsh-ziwei@2.3.0
 dsh plugin --profile <profile> update dsh-ziwei
 
 # 指定版本（强制装到某一版）；跨大版本时用这一条，例如从 1.x 升到 2.x
-dsh plugin --profile <profile> add dsh-ziwei@2.3.0
+dsh plugin --profile <profile> add dsh-ziwei@2.4.0
 ```
 
 > **从 1.x 升到 2.x**：`update` 按 profile 里记下的版本范围取新版，记的是 `^1.x` 时它停在 1.x（这一点没有在真实 profile 上实测过）。
@@ -124,6 +124,9 @@ dsh plugin --profile <profile> add dsh-ziwei@2.3.0
 > **从 2.2.0 升到 2.3.0**：两条命令都可以（`update` 同样没有实测过）。2.3.0 改了 Host 半（少一条路由、`ziwei_paipan` 多一个 `dst` 参数、
 > 引擎多了 1986–1991 年的夏令时），装完一定要重启 DSH。本机记录多两个键（紫微师面板的宽度），已有的记录照常读出；
 > 以前排的盘不会因为夏令时自动改，见 `CHANGELOG.md` 的「升级前先看」。
+>
+> **从 2.3.0 升到 2.4.0**：两条命令都可以（`update` 同样没有实测过）。2.4.0 只改了面板这一半（报告页多了「存为 PDF」），
+> 装完重启 DSH 让它加载新包即可；本机记录的键和格式没有变。
 
 也可以在 **DSH Web → Settings → Plugins** 里看到已装版本；插件市场/Discover 有新版时会提供
 更新入口（取决于你配置的索引源）。
