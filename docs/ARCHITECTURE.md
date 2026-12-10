@@ -133,6 +133,13 @@
   从民政部区划表、Wikidata 和 GeoNames 的原始文件生成（原始文件不入库，来源见 `THIRD_PARTY_NOTICES.md` §6、§7）。
   `parseBirthplace` 认省、市、县的各种写法，重名的县返回候选；`citySuggest` 给输入框出候选。
   查不到的名字只作出生地记录、不校正，不拦人。
+- 报告导出（`src/ui/30-report.js` 的 `buildReportHtml`，自带样式、不依赖外部资源的单个 HTML）有两条路：
+  「下载网页版」用临时 `<a download>` + blob 链接存成 `.html`（宿主不让 `window.open` 或整页跳到 blob）；
+  「存为 PDF」把同一份文件（不带屏幕用的内联脚本）放进报告目录卡片里一个看不见的 iframe
+  （`sandbox="allow-same-origin allow-modals"`），调它的 `print()`，用户在系统打印窗口里选「存储为 PDF」。
+  PDF 由 Chromium 的打印引擎生成，字形子集嵌进文件、带 ToUnicode，所以中文不乱码、能复制；
+  版式就是导出文件的 `PRINT_CSS`（A4、封面满版、命盘一页、一律浅色）。为什么不在插件里自己生成 PDF，
+  见 `docs/specs/2026-12-10_report-pdf-download.md` §4.1。
 - 退出：`ctx.layout.selectPanel(null)` 返回会话。面板不替用户新建或切换 DSH 会话
   （`inject` 里的 `uiWorkspace` 是历史遗留，没有调用）。
 - 主题：颜色只走 `--dsw-alias-*` token；星曜/四化等内容色集中在插件级 `--zp-*` 变量。
