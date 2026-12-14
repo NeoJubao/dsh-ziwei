@@ -107,8 +107,10 @@
 - `index.js` 用 `node:vm` 加载 `engine-built.js` 与 `src/ziwei-core.js`，拿到 `ZWEngine` / `ZWCore`。
   Host 与浏览器跑的是**同一份**引擎和同一份人设，不会两边走样。
 - 所有注册都通过 `ctx.effect(() => disposers)` 在卸载时清理。
-- 诊断日志：`host-diag.log`（装载过程）、`interpret-diag.log`（每次解读一行，512KB 轮转）；
-  `ZIWEI_DIAG=0` 可关闭。两者都不进 npm 包。
+- 诊断日志：`host-diag.log`（装载过程）、`interpret-diag.log`（每次解读一行），都在 `~/.dsh/logs/ziwei-workbench/`
+  （`ZIWEI_LOG_DIR` 可改），各自 512KB 轮转；`ZIWEI_DIAG=0` 可关闭。两者都不进 npm 包。
+  写入走一条异步队列，不等结果、失败只 warn：Host 里不做同步文件写（插件目录可能在 iCloud 里被换出，
+  同步写会把 Host 主线程卡死，见 `docs/specs/2026-12-14_diag-log-off-main-thread.md`）。
 
 ## 3. Client 半（`client.js`）
 

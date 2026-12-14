@@ -40,8 +40,8 @@ Private vulnerability reporting 已在本仓库开启。如果 GitHub 入口暂�
   `interpret-diag.log` 只记录模型、档位、输出预算、结束原因、耗时与 token 用量，
   不含生辰原文；不承诺「阅后即焚」或「绝不外发」这类无法证明的说法。
 - **浏览器端不放 API Key**：解读走 Host 的 `llm` 服务，客户端没有也不应保存任何密钥。
-- **日志**：`host-diag.log` / `interpret-diag.log` 是排障用的本地文件，默认不会进 npm 包
-  （`verify/pack.mjs` 有断言）。粘贴日志到 issue 前请自行检查是否含敏感信息。
+- **日志**：`host-diag.log` / `interpret-diag.log` 是排障用的本地文件，在 `~/.dsh/logs/ziwei-workbench/`，
+  不在插件目录里，也不会进 npm 包（`verify/pack.mjs` 有断言）。粘贴日志到 issue 前请自行检查是否含敏感信息。
 
 不属于本仓库处理范围的问题：DSH 本体漏洞（请报给 DSH 官方）、用户自己配置的模型提供方、
 用户本机其它插件。

@@ -17,6 +17,11 @@
   再调一次 `connection.admit`，这一步在 0.3 的插件 Context 里会抛错，被当成了「来源不可信」。现在 handler 拿到 Peer 时，守卫只核对
   它是不是本机 owner；在 0.2 宿主上的行为不变。`admit` 抛异常时仍然拒绝，但会在 `host-diag.log` 和 DSH 日志里写明原因。
   需求和设计见 `docs/specs/2026-12-14_dsh-03-route-peer.md`。**只改了 Host 半（`index.js`）；面板、排盘引擎和本机记录都没有变。**
+- **写一行诊断日志就把整个 DSH 卡死**：两个诊断日志原来写在插件目录里，而且是同步写。插件以 `link:` 装在 iCloud 同步的 `~/Documents`
+  里时，日志文件会被「优化存储」换成云端占位；面板答完一问后 Host 去追加一行，停在等下载的同步 `open()` 上，之后所有请求都没有响应
+  （面板显示 Failed to fetch）。现在日志写在 `~/.dsh/logs/ziwei-workbench/`（`ZIWEI_LOG_DIR` 可改），全部异步写入、不等结果、失败只警告；
+  `host-diag.log` 也和 `interpret-diag.log` 一样超过 512KB 就重写。插件目录里旧的两个日志文件不再更新，可以直接删掉。
+  见 `docs/specs/2026-12-14_diag-log-off-main-thread.md`。
 
 ## [2.4.0] — 2026-12-11
 

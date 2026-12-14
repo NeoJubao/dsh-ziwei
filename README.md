@@ -141,8 +141,8 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
   `ziwei-pro.showadj`、`ziwei-pro.sky`（首页 3D 星图开关）、`ziwei-pro.theme`（外观）、`ziwei-pro.model`（选的模型）、`ziwei-pro.aswidth` 和 `ziwei-pro.aswide`（紫微师面板的宽度）、`ziwei-pro.v6`（一次性导入的标记）。
   **不存 API Key**；旧版遗留的 `ziwei-workbench.apikey` 会在初始化时被自动清理。
 - 解读记录只在本机浏览器里，不上传；换设备 / 清浏览器数据后不会同步。
-- 诊断日志（`host-diag.log` / `interpret-diag.log`）只记录模型、档位、预算、结束原因、
-  耗时与 token 用量，不含生辰原文；`ZIWEI_DIAG=0` 关闭；两者都不会进 npm 包。
+- 诊断日志（`host-diag.log` / `interpret-diag.log`，在 `~/.dsh/logs/ziwei-workbench/`）只记录模型、档位、预算、
+  结束原因、耗时与 token 用量，不含生辰原文；`ZIWEI_DIAG=0` 关闭；两者都不会进 npm 包。
 - 详细威胁边界见 [SECURITY.md](SECURITY.md)。
 
 ## 合规与免责
@@ -327,7 +327,7 @@ node verify/pack.mjs
      没见过 `done`/`error` → 显示「连接中断，内容可能不完整」。截断 / 超时 / 断连 /
      用户点「停止」都保留已生成部分，错误条上给「接着写」按钮（把半截正文作为
      assistant 历史回传，追加「接着写、别重复」）。
-   - **诊断**：每次解读往 `interpret-diag.log` 写一行（模型、档位、预算、结束原因、用时、
+   - **诊断**：每次解读往 `~/.dsh/logs/ziwei-workbench/interpret-diag.log` 写一行（模型、档位、预算、结束原因、用时、
      token 用量），最多 512KB 后自动重写；`ZIWEI_DIAG=0` 关闭。复现「输出一半」时先看
      这一行，`finish=max-tokens` 与 `timedOut=true` 一眼可分。
 7. **交接后的界面跳转是尽力而为**：新会话可能还没同步进客户端目录，所以 `openSession`
@@ -350,6 +350,12 @@ node verify/pack.mjs
     `cannot get property "connection.authentication" without inject`，旧守卫把它当成 403，于是桌面端一升级，
     面板里每条消息都报「来源不可信」。现在的守卫是：收到 Peer 时只核对它是 owner；没有 Peer（0.2）时
     还走原来的 `requestRejection` + `admit`。见 `docs/specs/2026-12-14_dsh-03-route-peer.md`。
+12. **Host 里不许同步写文件，诊断日志也不行**（2026-12-14 修）：以 `link:` 装载时插件目录就是仓库；仓库在
+    iCloud 同步的 `~/Documents` 里，开着「优化存储」时文件会被换成云端占位。Host 用 `appendFileSync` 写被换出的
+    `interpret-diag.log`，停在同步 `open()` 上等下载，整个 DSH Host 卡死（面板每次都是 Failed to fetch）。
+    现在两个诊断日志写在 `~/.dsh/logs/ziwei-workbench/`，经一条异步队列写入，谁都不等它；`verify/diag-log.mjs`
+    检查源码里没有 `appendFileSync` / `writeFileSync`。认这种卡死：不带凭据请求 Host 端口不回 401；
+    `sample <pid>` 停在 `__open`。见 `docs/specs/2026-12-14_diag-log-off-main-thread.md`。
 
 ### 目录结构
 
