@@ -89,11 +89,10 @@ const CAST_NO_SCOPE = '【当前定位】今天不在这张盘能排的范围里
 function castScope(chart, h, when, hasQuestion) {
   const blocks = [];
   if (chart && h) {
-    ['monthly', 'daily'].forEach(function (tab) {
-      let r = null;
-      try { r = scopeRequest(chart, h, tab, when); } catch (e) { r = null; }
-      if (r && r.contextBlock) blocks.push(r.contextBlock);
-    });
+    /* 流日的定位里已经先带了它所在的流月（spec 2026-12-14_assistant-chart-layer），这里取流日这一份就是两段 */
+    let r = null;
+    try { r = scopeRequest(chart, h, 'daily', when); } catch (e) { r = null; }
+    if (r && r.contextBlock) blocks.push(r.contextBlock);
   }
   return {
     contextBlock: blocks.length ? blocks.join('\n\n') : CAST_NO_SCOPE,

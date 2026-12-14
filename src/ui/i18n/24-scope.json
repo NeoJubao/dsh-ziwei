@@ -74,5 +74,8 @@
   "scopeStripYearTitle": ["{year} {gz}年，虚岁 {age}", "{year} ({gz}), nominal age {age}"],
   "scopeStripMonths": ["农历 {year} {gz}年", "Lunar year {year} ({gz})"],
   "scopeStripDays": ["{year}年{m}月", "{year}-{m}"],
-  "scopeStripWeekdays": ["一|二|三|四|五|六|日", "M|T|W|T|F|S|S"]
+  "scopeStripWeekdays": ["一|二|三|四|五|六|日", "M|T|W|T|F|S|S"],
+  "layerLabel": ["{name} · {when}", "{name} · {when}"],
+  "layerAgeRange": ["{from}–{to} 岁", "ages {from}–{to}"],
+  "layerDayAbs": ["{y}年{m}月{d}日", "{y}-{m}-{d}"]
 }

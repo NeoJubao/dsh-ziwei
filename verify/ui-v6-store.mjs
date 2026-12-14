@@ -252,7 +252,7 @@ export default async function store(t) {
     bm.chartText.slice(full.length, full.length + 80));
   ok('scope + 流月 → question 以【本轮聚焦】开头、以用户的话结尾', bm.question.startsWith('【本轮聚焦】') && bm.question.endsWith('\n事业'), bm.question);
   const bdd = B({ tab: 'daily', scope: true });
-  ok('scope + 流日 → 定位写 2026-11-19 丁酉日，question 带聚焦', bdd.chartText.startsWith(full + '\n\n【当前定位 · 流日】') && bdd.chartText.includes('2026-11-19') &&
+  ok('scope + 流日 → 定位先流月（己亥月）、再流日 2026-11-19 丁酉日，question 带聚焦', bdd.chartText.startsWith(full + '\n\n【当前定位 · 流月】') && bdd.chartText.includes('\n\n【当前定位 · 流日】公历 2026-11-19') &&
     bdd.chartText.includes('丁酉') && bdd.question.startsWith('【本轮聚焦】'), bdd.chartText.slice(full.length, full.length + 80));
   eq('scope + 本命 → 什么都不加', [B({ scope: true }).chartText === full, B({ scope: true }).question, B({ scope: true }).meta.decadalFocus], [true, '事业', null]);
   eq('空问题 + 流月 scope → question 只有聚焦说明', B({ tab: 'monthly', scope: true, question: '' }).question.startsWith('【本轮聚焦】'), true);

@@ -123,8 +123,9 @@ export default async function castChecks(t) {
   const daily = Z.scopeRequest(chart, horo, 'daily', today).contextBlock;
   const open = C.castScope(chart, horo, today, false);
   const asked = C.castScope(chart, horo, today, true);
-  ok('现成的流月、流日定位各是一段（黄金用例，2026-12-03）', /^【当前定位 · 流月】/.test(monthly) && /^【当前定位 · 流日】公历 2026-12-03/.test(daily));
-  eq('定位：流月一段、流日一段，中间空一行', open.contextBlock, monthly + '\n\n' + daily);
+  ok('现成的流月定位一段；流日定位先流月一段、再流日一段（黄金用例，2026-12-03）', /^【当前定位 · 流月】/.test(monthly) && /^【当前定位 · 流月】/.test(daily) && /\n\n【当前定位 · 流日】公历 2026-12-03/.test(daily));
+  /* 2026-12-14 起流日的定位自己先带流月一段（spec 2026-12-14_assistant-chart-layer），课的定位就是它 */
+  eq('定位：流月一段、流日一段，中间空一行（就是流日定位本身，开头是流月那段）', [open.contextBlock === daily, daily.startsWith(monthly + '\n\n')], [true, true]);
   const rules = ['【本轮聚焦】', '小六壬', '以引用为准', '不要重算', '不要另起一课', '流日', '流月', '大限', '流年', '照实'];
   eq('说明写明：课以引用为准、不重算、怎么和盘对照、不一致时照实写', rules.filter((w) => !open.focusLine.includes(w)), []);
   ok('说明是一行（它后面换行接问题）', !/\n/.test(open.focusLine) && !/\n/.test(asked.focusLine));

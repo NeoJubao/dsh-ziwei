@@ -33,7 +33,7 @@ export default async function scope(t) {
   if (!Z || !E) return;
   const API = ['parseBirthDate', 'parseBirthTime', 'shichenOf', 'horoscopeAt', 'lunarUnit', 'stepScope', 'decadalInfo', 'relWord', 'whenLine',
     'scopeCardModel', 'scopeRequest', 'planetItem', 'homeStatus', 'quickLook', 'soulStars', 'natalMutagen', 'ringStep', 'linePoints',
-    'scopeStrip', 'palaceFacts'];
+    'scopeStrip', 'palaceFacts', 'layerOf', 'askIntent', 'layerInventory'];
   const missing = API.filter((k) => typeof Z[k] !== 'function');
   ok('ZWUi 上有 T3c 的全部纯函数', missing.length === 0, 'missing: ' + missing.join(', '));
   ok('ZWUi.CELL_POS 是 12 个宫位的网格坐标', !!Z.CELL_POS && Object.keys(Z.CELL_POS).length === 12);
@@ -225,12 +225,83 @@ export default async function scope(t) {
   const pairs = [['太阴', '禄', '命宫'], ['天同', '权', '夫妻'], ['天机', '科', '福德'], ['巨门', '忌', '福德']];
   const missingPairs = pairs.filter(([s, mu, p]) => !new RegExp(s + '化' + mu + '[^；;。]{0,12}' + p).test(block));
   ok('流日定位：四化星和它们落在本命哪一宫', missingPairs.length === 0, 'missing: ' + J(missingPairs) + ' in ' + block);
-  ok('流日定位不超过 600 字', block.length > 0 && block.length <= 600, String(block.length));
-  ok('聚焦说明提到流日和「当前定位」', /流日/.test(daily.focusLine || '') && /当前定位/.test(daily.focusLine || ''), daily.focusLine);
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：流日要配上它所在的流月，先流月一段、再流日一段，合起来不超过 1200 字 */
+  ok('流日定位：先是它所在的流月（己亥月）一段，空一行再是流日', block.startsWith('【当前定位 · 流月】') && /己亥/.test(block) &&
+    block.indexOf('\n\n【当前定位 · 流日】') > 0, block);
+  ok('流日定位（含流月）不超过 1200 字', block.length > 0 && block.length <= 1200, String(block.length));
+  ok('聚焦说明提到流日和「当前定位」，并说要结合所在的流月', /流日/.test(daily.focusLine || '') && /当前定位/.test(daily.focusLine || '') && /流月/.test(daily.focusLine || ''), daily.focusLine);
   const monthly = RQ('monthly', '2025-08-10');
   ok('流月定位：甲申月、写明闰六月下半按七月、单位起止日期，不超过 600 字',
     /甲申/.test(monthly.contextBlock || '') && /闰六月/.test(monthly.contextBlock || '') && /2025-08-09/.test(monthly.contextBlock || '') && /2025-09-21/.test(monthly.contextBlock || '') &&
     monthly.contextBlock.length <= 600, monthly.contextBlock);
+
+  /* ---------------------------------------------------------------- */
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：带进提问的那一层。期望值是本机引擎对黄金用例的读数
+     （2026-11-19 = 农历 2026-10-11 己亥月丁酉日、虚岁 35、大限 33–42；2027-01-20 还在农历 2026 年；1993-06-01 童限 1–2 岁；
+     2025-08-10 是闰六月下半、按七月；2025-08-01 是闰六月上半、按六月） */
+  section('v6 带进提问的那一层：layerOf');
+  {
+    const LO = (tab, s) => attempt(() => fn('layerOf')(chart, tab, D(s), TODAY)).v;
+    const pick = (x) => x && [x.tab, iso(x.when), x.key, x.label, x.labelAbs, x.lunarYear, x.age, x.outOfRange];
+    eq('流月 · 这个月：key 按流月单位，绝对叫法写农历年月', pick(LO('monthly', '2026-11-19')),
+      ['monthly', '2026-11-19', 'monthly:2026-10', '流月 · 这个月', '流月 · 2026年农历十月', 2026, 35, false]);
+    eq('同一个流月单位里的另一天，key 相同', (LO('monthly', '2026-11-25') || {}).key, 'monthly:2026-10');
+    eq('流月 · 闰六月下半按七月、上半按六月', [pick(LO('monthly', '2025-08-10')), pick(LO('monthly', '2025-08-01'))],
+      [['monthly', '2025-08-10', 'monthly:2025-7', '流月 · 2025年农历七月', '流月 · 2025年农历七月', 2025, 34, false],
+        ['monthly', '2025-08-01', 'monthly:2025-6', '流月 · 2025年农历六月', '流月 · 2025年农历六月', 2025, 34, false]]);
+    eq('流年 · 2030 年：农历年 2030、虚岁 39', pick(LO('yearly', '2030-07-01')),
+      ['yearly', '2030-07-01', 'yearly:2030', '流年 · 2030年', '流年 · 2030年', 2030, 39, false]);
+    eq('春节前（2027-01-20）还是农历 2026 年：流年 · 今年、虚岁 35', pick(LO('yearly', '2027-01-20')),
+      ['yearly', '2027-01-20', 'yearly:2026', '流年 · 今年', '流年 · 2026年', 2026, 35, false]);
+    eq('大限 · 这十年：绝对叫法写虚岁区间，key 按起岁', pick(LO('decadal', '2026-11-19')),
+      ['decadal', '2026-11-19', 'decadal:33', '大限 · 这十年', '大限 · 33–42 岁', 2026, 35, false]);
+    eq('起运前叫童限', pick(LO('decadal', '1993-06-01')),
+      ['decadal', '1993-06-01', 'decadal:1', '童限 · 1–2 岁', '童限 · 1–2 岁', 1993, 2, false]);
+    eq('流日 · 今天：绝对叫法写公历日期', pick(LO('daily', '2026-11-19')),
+      ['daily', '2026-11-19', 'daily:2026-11-19', '流日 · 今天', '流日 · 2026年11月19日', 2026, 35, false]);
+    eq('出生以前 / 超出引擎范围：outOfRange，没有叫法', [LO('daily', '1990-01-01'), LO('yearly', '2120-01-01')].map((x) => x && [x.outOfRange, x.key, x.label]),
+      [[true, '', ''], [true, '', '']]);
+    eq('本命和不认识的页签不是一层 → null', [LO('natal', '2026-11-19'), LO('hourly', '2026-11-19')], [null, null]);
+  }
+
+  section('v6 带进提问的那一层：问题里的时间词（askIntent）');
+  {
+    const AI = (q) => attempt(() => fn('askIntent')(q, chart, TODAY)).v;
+    const at = (q) => { const r = AI(q); return r ? [r.tab, iso(r.when)] : r; };
+    const unitOf = (q) => { const r = AI(q); return r && r.when ? Z.lunarUnit(r.when).key : null; };
+    const yearOf = (q) => { const r = AI(q); return r && r.when ? E.solar2lunar(r.when.y, r.when.m, r.when.d).year : null; };
+    eq('「你拿下流月的盘再看看啊」→ 当月流月', at('你拿下流月的盘再看看啊'), ['monthly', '2026-11-19']);
+    eq('本月 / 这个月 / 这月 → 当月', ['本月财运', '这个月怎么样', '这月要注意什么'].map(at), [['monthly', '2026-11-19'], ['monthly', '2026-11-19'], ['monthly', '2026-11-19']]);
+    eq('下个月 / 下月 → 下一个流月单位；上个月 → 上一个', [unitOf('下个月呢'), unitOf('下月适合跳槽吗'), unitOf('上个月为什么不顺')], ['2026-11', '2026-11', '2026-9']);
+    eq('今天 / 今日 / 流日 → 今天；明天 / 昨天 → ±1 天', ['今天适合签约吗', '今日运势', '看看流日', '明天呢', '昨天怎么回事'].map(at),
+      [['daily', '2026-11-19'], ['daily', '2026-11-19'], ['daily', '2026-11-19'], ['daily', '2026-11-20'], ['daily', '2026-11-18']]);
+    eq('今年 / 流年 → 今年；明年 / 去年 → ±1 个农历年', ['今年怎么样', '流年盘', '明年运势', '去年为什么倒霉'].map(yearOf), [2026, 2026, 2027, 2025]);
+    eq('写明年份：2030 年 / 2019年 → 那一农历年', [yearOf('2030年会怎样'), yearOf('2019年发生了什么')], [2030, 2019]);
+    eq('出生年、「…年出生」不算问流年', [AI('我1992年出生的'), AI('1992年那年怎样'), AI('我是2000年生的朋友')], [null, null, null]);
+    eq('这十年 / 当前大限 → 当前大限；下个大限 / 下一个十年 → 下一个（43 岁起）',
+      ['这十年', '当前大限', '下个大限', '下一个十年要注意什么'].map((q) => { const r = AI(q); return r ? [r.tab, Z.decadalInfo(chart, Z.horoscopeAt(chart, r.when)).range[0]] : r; }),
+      [['decadal', 33], ['decadal', 33], ['decadal', 43], ['decadal', 43]]);
+    eq('同一句里有好几个时间词：取最细的一层（日 > 月 > 年 > 大限）', [at('今年这个月和今天'), at('今年这个月'), (AI('这十年和今年') || {}).tab], [['daily', '2026-11-19'], ['monthly', '2026-11-19'], 'yearly']);
+    eq('没有时间词 → null', ['讲讲命宫', '我适合做什么工作', '岁月静好', ''].map(AI), [null, null, null, null]);
+  }
+
+  section('v6 带进提问的那一层：本轮带上的盘（layerInventory）');
+  {
+    const INV = (layer) => attempt(() => fn('layerInventory')(chart, layer, { lunarYear: 2026, age: 35 })).v || '';
+    const LO = (tab, s) => fn('layerOf')(chart, tab, D(s), TODAY);
+    const natal = INV(null);
+    ok('只用本命：写明带上了本命（含十二大限）和虚岁 35、农历 2026 年的大限和流年', natal.startsWith('【本轮带上的盘】') &&
+      /本命盘（含十二大限）/.test(natal) && /虚岁 35（农历 2026 年）所在的大限和流年/.test(natal), natal);
+    ok('只用本命：没带上流月、流日', /没带上：流月、流日。/.test(natal), natal);
+    ok('写明问到没带上的层怎么说：切页签或写明时间，不要说排盘工具不可用、不要自己推算',
+      /切到对应的页签和日期再问/.test(natal) && /这个月/.test(natal) && /不要说排盘工具不可用/.test(natal) && /不要自己推算/.test(natal), natal);
+    const mon = INV(LO('monthly', '2026-11-19'));
+    ok('带上流月：列出流月（农历 2026 年十月），没带上的只剩流日', /流月（农历2026年十月）/.test(mon) && /没带上：流日。/.test(mon), mon);
+    const day = INV(LO('daily', '2026-11-19'));
+    ok('带上流日：流月和流日都列出来，没有「没带上：」那一句', /流月（农历2026年十月）/.test(day) && /流日（公历 2026-11-19）/.test(day) && !/没带上：/.test(day), day);
+    eq('带上大限、流年：和只用本命一样（这两层本来就在定位里）', [INV(LO('decadal', '2026-11-19')) === natal, INV(LO('yearly', '2026-11-19')) === natal], [true, true]);
+    ok('是一段话（不换行），不超过 300 字', !/\n/.test(natal) && natal.length <= 300 && day.length <= 300, String(day.length));
+  }
 
   section('v6 时间层级：首页、星球、速览');
   const h19 = HA(TODAY);

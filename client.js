@@ -2862,6 +2862,9 @@ const DICT = {
     "scopeStripMonths": "农历 {year} {gz}年",
     "scopeStripDays": "{year}年{m}月",
     "scopeStripWeekdays": "一|二|三|四|五|六|日",
+    "layerLabel": "{name} · {when}",
+    "layerAgeRange": "{from}–{to} 岁",
+    "layerDayAbs": "{y}年{m}月{d}日",
     "aiFailed": "解读失败",
     "aiNoStream": "浏览器不支持流式响应",
     "aiStopped": "已停止，内容可能不完整，可以接着写",
@@ -3398,6 +3401,9 @@ const DICT = {
     "scopeStripMonths": "Lunar year {year} ({gz})",
     "scopeStripDays": "{year}-{m}",
     "scopeStripWeekdays": "M|T|W|T|F|S|S",
+    "layerLabel": "{name} · {when}",
+    "layerAgeRange": "ages {from}–{to}",
+    "layerDayAbs": "{y}-{m}-{d}",
     "aiFailed": "The reading failed",
     "aiNoStream": "This browser cannot read a streamed response",
     "aiStopped": "Stopped; the answer may be incomplete. You can continue it",
@@ -6157,7 +6163,16 @@ function scopeRequest(chart, h, tab, when) {
     return info ? { meta: { decadalFocus: info.range.slice() } } : null;
   }
   if (tab === 'yearly') return { meta: { yearlyFocus: +String(h.lunarDate).split('-')[0] } };
-  if (tab !== 'monthly' && tab !== 'daily') return null;
+  if (tab === 'monthly') return scopeBlock(chart, h, 'monthly', when);
+  if (tab !== 'daily') return null;
+  /* 流日配上它所在的流月：先流月一段、空一行、再流日一段（spec 2026-12-14_assistant-chart-layer） */
+  const m = scopeBlock(chart, h, 'monthly', when), d = scopeBlock(chart, h, 'daily', when);
+  return { contextBlock: (m.contextBlock + '\n\n' + d.contextBlock).slice(0, 1200), focusLine: d.focusLine };
+}
+ZWUI.scopeRequest = scopeRequest;
+
+/* 流月或流日的一段定位（不超过 600 字）和聚焦说明 */
+function scopeBlock(chart, h, tab, when) {
   const sc = h[tab], pal = chart.palaces[sc.index], gz = sc.stem + sc.branch;
   const name = tab === 'daily' ? '流日' : '流月';
   const mu = sc.mutagen.map(function (star, i) {
@@ -6179,10 +6194,114 @@ function scopeRequest(chart, h, tab, when) {
   const contextBlock = '【当前定位 · ' + name + '】' + date + '，虚岁 ' + h.nominalAge + '。\n' +
     name + '命宫落在本命' + scopeZhPalace(pal.name) + '（' + pal.branch + '）。\n' +
     name + '四化：' + mu + '。';
-  const focusLine = '【本轮聚焦】命主在面板中看的是' + focus + '。请以文末「当前定位」里的' + name + '为主线回答，再结合当前大限和流年，最后给 1–3 条建议。';
+  const also = tab === 'daily' ? '它所在的流月、当前大限和流年' : '当前大限和流年';
+  const focusLine = '【本轮聚焦】命主在面板中看的是' + focus + '。请以文末「当前定位」里的' + name + '为主线回答，再结合' + also + '，最后给 1–3 条建议。';
   return { contextBlock: contextBlock.slice(0, 600), focusLine: focusLine };
 }
-ZWUI.scopeRequest = scopeRequest;
+
+/* ---------- 带进提问的那一层（spec 2026-12-14_assistant-chart-layer） ----------
+ * layerOf(chart, tab, when, today) → { tab, when, key, label, labelAbs, lunarYear, age, outOfRange }，本命和不认识的页签 → null。
+ *   key：同一层的同一段时间里相同（流日按公历日、流月按流月单位、流年按农历年、大限按起岁）；面板「只用本命」记的就是它。
+ *   label：相对叫法（今天 / 这个月 / 今年 / 这十年），给输入区的层标签；labelAbs：不依赖今天的叫法，写进对话记录，日后回看不会错。
+ *   lunarYear / age：这一天的农历年和虚岁，给命盘文本的「当前定位」（引擎的 yearlyForYear 收的是农历年）。
+ *   排不出运限的日子（出生以前、超出引擎范围）outOfRange 为真、叫法为空。 */
+const LAYER_TABS = ['decadal', 'yearly', 'monthly', 'daily'];
+ZWUI.LAYER_TABS = LAYER_TABS;
+
+function layerOf(chart, tab, when, today) {
+  if (!chart || LAYER_TABS.indexOf(tab) < 0) return null;
+  const w = scopeValidDate(when) ? { y: when.y, m: when.m, d: when.d } : null;
+  const h = w ? horoscopeAt(chart, w) : null;
+  const off = { tab: tab, when: w, key: '', label: '', labelAbs: '', lunarYear: 0, age: 0, outOfRange: true };
+  if (!h || !h[tab]) return off;
+  const lunarYear = +String(h.lunarDate).split('-')[0];
+  let key, name = scopeTabName(tab), rel, abs;
+  if (tab === 'daily') {
+    key = 'daily:' + scopeIso(w);
+    abs = t('layerDayAbs', { y: w.y, m: w.m, d: w.d });
+    rel = scopeRel(chart, tab, w, today).text;
+  } else if (tab === 'monthly') {
+    const u = lunarUnit(w);
+    if (!u) return off;
+    key = 'monthly:' + u.key;
+    abs = t('scopeRelLunarMonthOfYear', { year: u.year, month: birthLunarMonthText(u.month, false) });
+    rel = scopeRel(chart, tab, w, today).text;
+  } else if (tab === 'yearly') {
+    key = 'yearly:' + lunarYear;
+    abs = t('scopeRelYear', { year: lunarYear });
+    rel = scopeRel(chart, tab, w, today).text;
+  } else {
+    const info = decadalInfo(chart, h);
+    if (!info) return off;
+    key = 'decadal:' + info.range[0];
+    abs = t('layerAgeRange', { from: info.range[0], to: info.range[1] });
+    if (info.childhood) { name = t('scopeRelChildhood'); rel = abs; } else rel = scopeRel(chart, tab, w, today).text;
+  }
+  return {
+    tab: tab, when: w, key: key,
+    label: t('layerLabel', { name: name, when: rel || abs }), labelAbs: t('layerLabel', { name: name, when: abs }),
+    lunarYear: lunarYear, age: h.nominalAge, outOfRange: false
+  };
+}
+ZWUI.layerOf = layerOf;
+
+/* askIntent(text, chart, today) → { tab, when } | null：问题里直接写了时间就按它来。只认清楚的说法，以今天为基准；
+ * 同一句里有好几个时间词时取最细的一层（日 > 月 > 年 > 大限）。年份要晚于出生那一年，后面紧跟「出生 / 生」的不算。 */
+const INTENT_YEAR = /((?:19|20|21)\d{2})\s*年(?!\s*(?:出生|生))/;
+function askIntent(text, chart, today) {
+  const s = String(text == null ? '' : text);
+  if (!s || !chart || !scopeValidDate(today) || !horoscopeAt(chart, today)) return null;
+  const at = function (tab, when) { return when && horoscopeAt(chart, when) ? { tab: tab, when: when } : null; };
+  const step = function (tab, dir) { return dir ? stepScope(chart, tab, today, dir) : { y: today.y, m: today.m, d: today.d }; };
+  if (/流日|今天|今日|明天|昨天/.test(s)) {
+    const dir = /明天/.test(s) ? 1 : (/昨天/.test(s) && !/今天|今日/.test(s) ? -1 : 0);
+    const r = at('daily', scopeFromDayNum(scopeDayNum(today) + dir));
+    if (r) return r;
+  }
+  if (/流月|本月|这个?月|下个?月|上个?月/.test(s)) {
+    const r = at('monthly', step('monthly', /下个?月/.test(s) ? 1 : (/上个?月/.test(s) ? -1 : 0)));
+    if (r) return r;
+  }
+  const ym = s.match(INTENT_YEAR);
+  const year = ym ? +ym[1] : 0;
+  if (year && year > scopeBirthLunarYear(chart)) {
+    const sol = E.lunar2solar(year, 6, 1, false);
+    const r = at('yearly', sol ? { y: sol.y, m: sol.m, d: sol.d } : null);
+    if (r) return r;
+  } else if (/流年|今年|明年|去年/.test(s)) {
+    const r = at('yearly', step('yearly', /明年/.test(s) ? 1 : (/去年/.test(s) ? -1 : 0)));
+    if (r) return r;
+  }
+  if (/这十年|这个大限|当前大限|这步大限|下一?个十年|下一?个大限|上一?个十年|上一?个大限/.test(s)) {
+    const r = at('decadal', step('decadal', /下一?个(?:十年|大限)/.test(s) ? 1 : (/上一?个(?:十年|大限)/.test(s) ? -1 : 0)));
+    if (r) return r;
+  }
+  return null;
+}
+ZWUI.askIntent = askIntent;
+
+/* layerInventory(chart, layer, base) → 一段给模型看的话（固定中文）：这一轮带上了哪些盘、没带上哪些，问到没带上的怎么说。
+ * base = { lunarYear, age }：命盘文本里「当前定位」用的那一天。layer 是 layerOf 的结果（或 null = 只用本命）；
+ * 大限、流年本来就在「当前定位」里，所以和只用本命写法一样。 */
+function layerInventory(chart, layer, base) {
+  const b = base || {};
+  const where = b.age && b.lunarYear ? '，以及虚岁 ' + b.age + '（农历 ' + b.lunarYear + ' 年）所在的大限和流年' : '，以及当前定位里的大限和流年';
+  let extra = '';
+  const has = { monthly: false, daily: false };
+  if (layer && !layer.outOfRange && (layer.tab === 'monthly' || layer.tab === 'daily')) {
+    const u = lunarUnit(layer.when);
+    const month = '流月' + (u ? '（农历' + u.year + '年' + scopeZhMonth(u.month, false) + '）' : '');
+    has.monthly = true;
+    if (layer.tab === 'daily') { has.daily = true; extra = '，以及' + month + '和流日（公历 ' + scopeIso(layer.when) + '）'; }
+    else extra = '，以及' + month;
+  }
+  const missing = (has.monthly ? [] : ['流月']).concat(has.daily ? [] : ['流日']);
+  return '【本轮带上的盘】本命盘（含十二大限）' + where + extra + '。' +
+    (missing.length ? '没带上：' + missing.join('、') + '。' : '') +
+    '问到这一轮没带上的层或别的时间时，说明这一轮没带上，请命主在命盘页切到对应的页签和日期再问，' +
+    '或者在问题里写明时间（例如“这个月”“今天”“明年”）；不要说排盘工具不可用，也不要自己推算。';
+}
+ZWUI.layerInventory = layerInventory;
 
 /* ---------- 首页 ---------- */
 /* 3D 星球需要的数据（src/sky.js 读这些字段）。地支序号子 = 0；colorOf(星名) 可选，不给时颜色留空、由星图用默认色。 */
@@ -7699,11 +7818,10 @@ const CAST_NO_SCOPE = '【当前定位】今天不在这张盘能排的范围里
 function castScope(chart, h, when, hasQuestion) {
   const blocks = [];
   if (chart && h) {
-    ['monthly', 'daily'].forEach(function (tab) {
-      let r = null;
-      try { r = scopeRequest(chart, h, tab, when); } catch (e) { r = null; }
-      if (r && r.contextBlock) blocks.push(r.contextBlock);
-    });
+    /* 流日的定位里已经先带了它所在的流月（spec 2026-12-14_assistant-chart-layer），这里取流日这一份就是两段 */
+    let r = null;
+    try { r = scopeRequest(chart, h, 'daily', when); } catch (e) { r = null; }
+    if (r && r.contextBlock) blocks.push(r.contextBlock);
   }
   return {
     contextBlock: blocks.length ? blocks.join('\n\n') : CAST_NO_SCOPE,
