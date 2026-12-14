@@ -54,6 +54,8 @@ for (const n of OPTIONAL_SERVICES) {
   }
 }
 ok('仍导出 handleInterpret（供 sse-hang.mjs 直接驱动）', typeof plugin.handleInterpret === 'function', typeof plugin.handleInterpret);
+/* 2026-12-14（spec 2026-12-14_session-tool-lunar-year）：会话工具的定位是纯函数，自检直接调它测春节前后 */
+ok('导出 sessionPosition（会话工具的当前定位：农历年和虚岁）', typeof plugin.sessionPosition === 'function', typeof plugin.sessionPosition);
 
 console.log(`\n${'='.repeat(52)}`);
 console.log(`导出契约自检: ${pass} 通过, ${fail} 失败`);

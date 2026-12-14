@@ -264,9 +264,27 @@ ok('ziwei_context 无上下文时给出可操作提示', /还没有命盘上下�
 const p1 = await paipanTool.execute({ date: '1992-05-03', time: '09:30', gender: 'male', longitude: 105.97 }, {});
 ok('ziwei_paipan 执行: 返回命盘文本 + 关键字段',
   /辰时/.test(p1.text) && /真太阳时：08:37/.test(p1.text) && p1.fiveElementsClass === '木三局' && p1.soulBranch === '丑' && p1.corrected === true);
-ok('ziwei_paipan 返回十二大限 + 当前定位（agent 问“这十年”有据可依）',
+/* 2026-12-14（spec 2026-12-14_session-tool-lunar-year）：会话工具的定位按今天的农历年和虚岁，和面板一个口径 */
+const todayLunarYear = (() => { const d = new Date(); return engine.solar2lunar(d.getFullYear(), d.getMonth() + 1, d.getDate()).year; })();
+ok('ziwei_paipan 返回十二大限 + 当前定位（agent 问“这十年”有据可依），流年用今天的农历年',
   /十二大限（按虚岁升序，全部 12 段）/.test(p1.text) && /【当前定位】/.test(p1.text) &&
-  new RegExp('流年 ' + new Date().getFullYear() + '：').test(p1.text));
+  new RegExp('流年 ' + todayLunarYear + '：').test(p1.text), 'lunar year ' + todayLunarYear);
+ok('ziwei_paipan 的当前定位写明按农历年；摘要行写「虚岁 N / 农历 YYYY 年」',
+  /虚岁 \d+（按农历年，正月初一换年）/.test(p1.text) && !/按公历年近似/.test(p1.text) &&
+  new RegExp('当前定位（虚岁 ' + (todayLunarYear - 1992 + 1) + ' / 农历 ' + todayLunarYear + ' 年）').test(p1.text));
+{
+  const J = (v) => JSON.stringify(v);
+  const SP = (d) => (typeof plugin.sessionPosition === 'function' ? plugin.sessionPosition(engine, p1chart, d) : null);
+  const p1chart = engine.computeChart({ calendar: 'solar', year: 1992, month: 5, day: 3, hour: 9, minute: 30, gender: 'male', longitude: 105.97 });
+  ok('sessionPosition：2026-12-14 → 农历 2026、虚岁 35；2027-01-20（春节前）还是 2026、35；2027-02-10 → 2027、36',
+    J([SP(new Date(2026, 11, 14, 12)), SP(new Date(2027, 0, 20, 12)), SP(new Date(2027, 1, 10, 12))]) ===
+    J([{ currentYear: 2026, currentAge: 35, yearBasis: 'lunar' }, { currentYear: 2026, currentAge: 35, yearBasis: 'lunar' }, { currentYear: 2027, currentAge: 36, yearBasis: 'lunar' }]),
+    J([SP(new Date(2026, 11, 14, 12)), SP(new Date(2027, 0, 20, 12)), SP(new Date(2027, 1, 10, 12))]));
+  const noLunar = typeof plugin.sessionPosition === 'function' ? plugin.sessionPosition({}, p1chart, new Date(2027, 0, 20, 12)) : null;
+  const throws = typeof plugin.sessionPosition === 'function' ? plugin.sessionPosition({ solar2lunar() { throw new Error('x'); } }, p1chart, new Date(2027, 0, 20, 12)) : null;
+  ok('sessionPosition：农历换算不出来（没有 solar2lunar、抛错）→ 退回公历近似，不带 yearBasis',
+    J([noLunar, throws]) === J([{ currentYear: 2027, currentAge: 36 }, { currentYear: 2027, currentAge: 36 }]), J([noLunar, throws]));
+}
 ok('ziwei_paipan render 返回文本块', (() => {
   const blocks = paipanTool.output.render({}, p1);
   return Array.isArray(blocks) && blocks.length === 1 && blocks[0].type === 'text' && blocks[0].text === p1.text;

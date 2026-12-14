@@ -280,6 +280,21 @@ function makeGuard(ctx) {
 /* 供 verify/sse-hang.mjs 直接驱动 SSE 核心（含可注入超时预算） */
 export { handleInterpret, listModelChoices, pickModelOverride };
 
+/**
+ * DSH 会话里 ziwei_paipan 的「当前定位」：今天的农历年和虚岁（春节前还是上一个农历年），和面板同一个口径
+ * （spec 2026-12-14_session-tool-lunar-year）。虚岁 = 农历年 − 出生农历年 + 1，和引擎运限盘的 nominalAge 一致。
+ * 农历换算不出来（引擎没有 solar2lunar、抛错、返回空）时退回原来的公历近似，不带 yearBasis。日期由调用方给，自检直接调它。
+ */
+export function sessionPosition(engine, chart, date) {
+  const d = date instanceof Date && !isNaN(date.getTime()) ? date : new Date();
+  const y = d.getFullYear();
+  const birth = chart && chart.lunar && chart.lunar.year ? chart.lunar.year : 0;
+  let l = null;
+  try { l = engine && typeof engine.solar2lunar === 'function' ? engine.solar2lunar(y, d.getMonth() + 1, d.getDate()) : null; } catch (e) { l = null; }
+  if (l && l.year && birth) return { currentYear: l.year, currentAge: l.year - birth + 1, yearBasis: 'lunar' };
+  return { currentYear: y, currentAge: birth ? y - birth + 1 : 0 };
+}
+
 export function apply(ctx) {
   diag('=== apply start ===');
   for (const name of ['tools', 'systemPrompt', 'webServer', 'llm', 'agentDefaultModel', 'workspaceRegistry']) {
@@ -287,7 +302,7 @@ export function apply(ctx) {
     try { const v = ctx.get(name); t = v === undefined ? 'undefined' : v === null ? 'null' : typeof v; } catch (e) { t = 'get-error:' + String(e && e.message); }
     diag(`  service ${name} = ${t}`);
   }
-  const { core } = kernel();
+  const { core, engine } = kernel();
   diag('kernel loaded ok');
   const guard = makeGuard(ctx);
 
@@ -343,14 +358,15 @@ export function apply(ctx) {
         if (args.dst === true) settings.dst = true; else delete settings.dst;
         const res = must(core.paipan(Object.assign({}, args, { settings })), '排盘');
         const chart = res.chart;
-        /* agent 侧同样要拿到“当前定位”：问「这 10 年大运」时不能只给本命盘。 */
-        const currentYear = new Date().getFullYear();
-        const currentAge = chart.lunar ? (currentYear - chart.lunar.year + 1) : 0;
+        /* agent 侧同样要拿到“当前定位”：问「这 10 年大运」时不能只给本命盘。按今天的农历年和虚岁定位，
+           和面板一个口径；农历换算不出来时退回公历近似（spec 2026-12-14_session-tool-lunar-year） */
+        const pos = sessionPosition(engine, chart, new Date());
+        const { currentYear, currentAge } = pos;
         const chartText = core.chartText(chart);
-        const fullText = core.fullChartText(chart, { currentAge, currentYear });
+        const fullText = core.fullChartText(chart, pos);
         lastContext = { source: 'session-tool', chartText, fullText, at: Date.now(), name: args.name || '', cwd: '' };
         const out = {
-          text: chartSummaryText(chart, '当前定位（虚岁 ' + currentAge + ' / ' + currentYear + ' 年）见下方【当前定位】区块。') + '\n\n' + fullText,
+          text: chartSummaryText(chart, '当前定位（虚岁 ' + currentAge + ' / ' + (pos.yearBasis === 'lunar' ? '农历 ' : '') + currentYear + ' 年）见下方【当前定位】区块。') + '\n\n' + fullText,
           solarDate: chart.solarDate,
           timeName: chart.timeName,
           lunar: `${chart.lunar.year}年${chart.lunarText}`,
