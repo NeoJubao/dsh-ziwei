@@ -563,6 +563,30 @@ export default async function storageChecks(t) {
       const rec = JSON.parse(s.getItem('ziwei-pro.readings.v2'))[GOLDEN_KEY];
       return [rec.thread.length === 24 && rec.thread[0].content === '第6条' && rec.thread[23].content === '第29条', rec.thread.length];
     });
+    /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：带了层的用户消息记着 layer: { tab, label, when } */
+    check('用户消息的 layer 原样存下；不合法的 layer 丢掉，消息本身留着', () => {
+      const good = { tab: 'monthly', label: '流月 · 2026年农历十月', when: { y: 2026, m: 11, d: 19 } };
+      api.readings.save(GOLDEN_KEY, { thread: [
+        { role: 'user', content: '这个月', layer: good },
+        { role: 'assistant', content: '答', layer: good },
+        { role: 'user', content: '本命', layer: { tab: 'natal', label: '本命', when: { y: 2026, m: 11, d: 19 } } },
+        { role: 'user', content: '坏日期', layer: { tab: 'daily', label: '流日', when: { y: 2026, m: 13, d: 1 } } },
+        { role: 'user', content: '长叫法', layer: { tab: 'yearly', label: '年'.repeat(41), when: { y: 2026, m: 11, d: 19 } } },
+        { role: 'user', content: '多余字段', layer: Object.assign({ extra: 1 }, good) }
+      ] });
+      const rec = JSON.parse(s.getItem('ziwei-pro.readings.v2'))[GOLDEN_KEY];
+      const back = api.readings.load(GOLDEN_KEY);
+      const want = [
+        { role: 'user', content: '这个月', layer: good }, { role: 'assistant', content: '答' }, { role: 'user', content: '本命' },
+        { role: 'user', content: '坏日期' }, { role: 'user', content: '长叫法' }, { role: 'user', content: '多余字段', layer: good }];
+      return [json(rec.thread) === json(want) && json(back.thread) === json(want), json(rec.thread)];
+    });
+    check('历史对话里的 layer 也留着', () => {
+      const good = { tab: 'daily', label: '流日 · 2026年11月19日', when: { y: 2026, m: 11, d: 19 } };
+      api.chats.save(GOLDEN_KEY, [{ id: 'c-l', thread: [{ role: 'user', content: '今天', layer: good }, { role: 'assistant', content: '答' }], updatedAt: 3000 }]);
+      const a = api.chats.load(GOLDEN_KEY);
+      return [!!a[0] && json(a[0].thread[0]) === json({ role: 'user', content: '今天', layer: good }), json(a)];
+    });
     check('单条消息最多 60000 字，单份报告最多 120000 字', () => {
       api.readings.save(GOLDEN_KEY, { thread: [{ role: 'assistant', content: '字'.repeat(70000) }], report: { status: 'done', text: '文'.repeat(130000) } });
       const rec = JSON.parse(s.getItem('ziwei-pro.readings.v2'))[GOLDEN_KEY];

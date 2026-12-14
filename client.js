@@ -4983,12 +4983,28 @@ function readingKeyHasDst(key) {
   return seg.length === 11 && seg[10] === READING_KEY_DST;
 }
 
+/* 用户消息带的层（spec 2026-12-14_assistant-chart-layer）：{ tab, label, when }，tab 是大限 / 流年 / 流月 / 流日之一，
+   label 是不超过 40 字的叫法，when 是一个真实的公历日。不合法就整个丢掉（消息本身留着）；只认这三个字段 */
+const LAYER_RECORD_TABS = ['decadal', 'yearly', 'monthly', 'daily'];
+function cleanLayer(l) {
+  if (!l || typeof l !== 'object' || LAYER_RECORD_TABS.indexOf(l.tab) < 0) return null;
+  if (typeof l.label !== 'string' || !l.label || l.label.length > 40) return null;
+  const w = l.when;
+  if (!w || [w.y, w.m, w.d].some(function (n) { return typeof n !== 'number' || Math.floor(n) !== n; })) return null;
+  const dt = new Date(w.y, w.m - 1, w.d);
+  if (w.m < 1 || w.m > 12 || dt.getFullYear() !== w.y || dt.getMonth() !== w.m - 1 || dt.getDate() !== w.d) return null;
+  return { tab: l.tab, label: l.label, when: { y: w.y, m: w.m, d: w.d } };
+}
+
 function cleanThread(thread) {
   return (Array.isArray(thread) ? thread : []).slice(-24).map(function (m) {
-    return {
+    const out = {
       role: m && m.role === 'user' ? 'user' : 'assistant',
       content: String((m && m.content) || '').slice(0, 60000)
     };
+    const layer = out.role === 'user' ? cleanLayer(m.layer) : null;
+    if (layer) out.layer = layer;
+    return out;
   }).filter(function (m) { return m.role === 'user' || m.content; });
 }
 ZWUI.cleanThread = cleanThread;

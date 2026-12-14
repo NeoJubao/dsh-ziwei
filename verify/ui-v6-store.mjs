@@ -666,7 +666,7 @@ export default async function store(t) {
   /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：打字提问带哪一层、气泡记下用的层、点掉和自动恢复 */
   section('v6 store：提问带上正在看的那一层');
   {
-    const { st, fetch } = mk();
+    const { st, fetch, storage } = mk();
     const a = st.addChart(GOLDEN, '甲');
     st.openChart(a.id);
     st.setPanel(true);
@@ -735,6 +735,8 @@ export default async function store(t) {
     await settle();
     eq('重试用原来那一问的层，气泡的层不变', [last(fetch).body.meta.yearlyFocus, lastUser().layer.label], [2027, '流年 · 2027年']);
     await done();
+    const savedUser = (readMap(storage)[KEY_A] || { thread: [] }).thread.filter((m) => m.role === 'user').pop();
+    eq('落盘的记录里也有这一问的层', savedUser && savedUser.layer, { tab: 'yearly', label: '流年 · 2027年', when: { y: 2027, m: 11, d: 8 } });
     st.setTab('natal');
     eq('回到本命页签：没有层', st.composerLayer().layer, null);
   }
