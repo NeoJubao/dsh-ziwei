@@ -140,7 +140,7 @@ function chartContextText(chart, pos, core, engine) {
 /* 今天的定位：按引擎的运限盘取农历年和虚岁（春节前还是上一个农历年）；排不出运限时退回 v5 的公历近似 */
 function interpretPositionToday(chart, input, nowMs) {
   const h = chart ? ZWUI.horoscopeAt(chart, storeYmd(nowMs)) : null;
-  if (h && h.lunarDate) return { currentYear: +String(h.lunarDate).split('-')[0], currentAge: h.nominalAge };
+  if (h && h.lunarDate) return { currentYear: +String(h.lunarDate).split('-')[0], currentAge: h.nominalAge, yearBasis: 'lunar' };
   return interpretPosition(chart, input, nowMs);
 }
 
@@ -164,7 +164,7 @@ function buildInterpretBody(state) {
     const lo = ZWUI.layerOf(chart, s.tab, s.when, storeYmd(nowMs));
     layer = lo && !lo.outOfRange ? lo : null;
   }
-  const pos = layer ? { currentYear: layer.lunarYear, currentAge: layer.age } : interpretPositionToday(chart, input, nowMs);
+  const pos = layer ? { currentYear: layer.lunarYear, currentAge: layer.age, yearBasis: 'lunar' } : interpretPositionToday(chart, input, nowMs);
   let chartText = chartContextText(chart, pos, s.core, s.engine);
   let question = String(s.question == null ? '' : s.question);
   const req = scopeObj || (layer ? scopeRequestFor(chart, layer.tab, layer.when) : null);

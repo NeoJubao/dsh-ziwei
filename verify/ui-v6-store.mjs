@@ -227,7 +227,8 @@ export default async function store(t) {
   /* ================================================================ */
   section('v6 store：buildInterpretBody');
   const B = (o) => S.buildInterpretBody(Object.assign({ chart, input: GOLDEN, now: NOW, core: C, tab: 'natal', when: TODAY, mode: 'brief', question: '事业', history: [] }, o));
-  const full = C.fullChartText(chart, { currentAge: 35, currentYear: 2026 });
+  /* 面板的定位按农历年算（spec 2026-12-14_assistant-chart-layer），「当前定位」那句写明是农历年 */
+  const full = C.fullChartText(chart, { currentAge: 35, currentYear: 2026, yearBasis: 'lunar' });
   /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：问答的命盘文本末尾多一段【本轮带上的盘】 */
   const INV0 = Z.layerInventory(chart, null, { lunarYear: 2026, age: 35 });
   const fullInv = full + '\n\n' + INV0;
@@ -284,6 +285,8 @@ export default async function store(t) {
     eq('带大限：decadalFocus 照旧', B({ layer: LO('decadal', TODAY) }).meta.decadalFocus, [33, 42]);
     eq('超出范围的层当作没有：退回本命', B({ layer: LO('daily', { y: 1990, m: 1, d: 1 }) }).chartText === fullInv, true);
     ok('报告不加清单', !/【本轮带上的盘】/.test(B({ mode: 'report' }).chartText));
+    ok('「当前定位」写明按农历年、正月初一换年，不再说按公历年近似（本命、某一层、报告都一样）',
+      [B({}), spring, y30, B({ mode: 'report' })].every((b) => /虚岁 \d+（按农历年，正月初一换年）/.test(b.chartText) && !/按公历年近似/.test(b.chartText)));
     const cast = B({ scope: { contextBlock: '【当前定位】起课', focusLine: '【本轮聚焦】课' } });
     ok('现成的定位（起课）不加清单，命盘文本以它结尾', cast.chartText.endsWith('\n\n【当前定位】起课') && !/【本轮带上的盘】/.test(cast.chartText));
   }

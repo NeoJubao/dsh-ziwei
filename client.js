@@ -1524,7 +1524,10 @@ function __ziweiBootstrapKernel() {
     var age = Number(o.currentAge) || nominalAgeIn(chart, year);
     if (!age) return '';
     var L = [];
-    L.push('【当前定位】排盘基准年 ' + year + '，虚岁 ' + age + '（按公历年近似）。');
+    /* yearBasis: 'lunar'：调用方给的是农历年和那一天的虚岁（面板，spec 2026-12-14_assistant-chart-layer）；
+       不给（DSH 会话里的 ziwei_paipan）还是公历年近似，原句一字不改 */
+    var basis = o.yearBasis === 'lunar' ? '（按农历年，正月初一换年）' : '（按公历年近似）';
+    L.push('【当前定位】排盘基准年 ' + year + '，虚岁 ' + age + basis + '。');
 
     var dec = [];
     try { dec = E.decadalList(chart) || []; } catch (e) { dec = []; }
@@ -1566,7 +1569,8 @@ function __ziweiBootstrapKernel() {
   /**
    * 面向上报交付的加长命盘上下文：基本盘 + 十二宫三方四正 + 四化落宫 +
    * 全部 12 段大限 + （给了当前年龄时）当前大限/流年定位 + 格局。
-   * opts: { currentAge?, currentYear? } —— 面板问答与 agent 工具都走这里，保证两边口径一致。
+   * opts: { currentAge?, currentYear?, yearBasis? } —— 面板问答与 agent 工具都走这里，保证两边口径一致。
+   * yearBasis: 'lunar' 表示 currentYear / currentAge 是农历年和那一天的虚岁，「当前定位」那句随之写明。
    */
   function fullChartText(chart, opts) {
     var o = opts || {};
@@ -6764,7 +6768,7 @@ function chartContextText(chart, pos, core, engine) {
 /* 今天的定位：按引擎的运限盘取农历年和虚岁（春节前还是上一个农历年）；排不出运限时退回 v5 的公历近似 */
 function interpretPositionToday(chart, input, nowMs) {
   const h = chart ? ZWUI.horoscopeAt(chart, storeYmd(nowMs)) : null;
-  if (h && h.lunarDate) return { currentYear: +String(h.lunarDate).split('-')[0], currentAge: h.nominalAge };
+  if (h && h.lunarDate) return { currentYear: +String(h.lunarDate).split('-')[0], currentAge: h.nominalAge, yearBasis: 'lunar' };
   return interpretPosition(chart, input, nowMs);
 }
 
@@ -6788,7 +6792,7 @@ function buildInterpretBody(state) {
     const lo = ZWUI.layerOf(chart, s.tab, s.when, storeYmd(nowMs));
     layer = lo && !lo.outOfRange ? lo : null;
   }
-  const pos = layer ? { currentYear: layer.lunarYear, currentAge: layer.age } : interpretPositionToday(chart, input, nowMs);
+  const pos = layer ? { currentYear: layer.lunarYear, currentAge: layer.age, yearBasis: 'lunar' } : interpretPositionToday(chart, input, nowMs);
   let chartText = chartContextText(chart, pos, s.core, s.engine);
   let question = String(s.question == null ? '' : s.question);
   const req = scopeObj || (layer ? scopeRequestFor(chart, layer.tab, layer.when) : null);

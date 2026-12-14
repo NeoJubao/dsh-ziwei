@@ -1032,7 +1032,10 @@ ok('client 提供「返回会话」出口：官方 selectPanel(null)', /selectPa
       const B = (o) => S.buildInterpretBody(Object.assign({ chart, input: GOLDEN, now: NOW, core: C, tab: 'natal', when: TODAY, mode: 'brief', question: '事业', history: [] }, o));
       const b0 = B({});
       /* 2026-12-14 起问答的命盘文本末尾多一段【本轮带上的盘】（spec 2026-12-14_assistant-chart-layer） */
-      const fullNatal = C.fullChartText(chart, { currentAge: 35, currentYear: 2026 });
+      const fullNatal = C.fullChartText(chart, { currentAge: 35, currentYear: 2026, yearBasis: 'lunar' });
+      ok('fullChartText：不带 yearBasis（DSH 会话里的 ziwei_paipan）照旧写「按公历年近似」；yearBasis: lunar（面板）写「按农历年，正月初一换年」',
+        /虚岁 35（按公历年近似）/.test(C.fullChartText(chart, { currentAge: 35, currentYear: 2026 })) &&
+        /虚岁 35（按农历年，正月初一换年）/.test(fullNatal) && !/按公历年近似/.test(fullNatal));
       ok('问答请求体带完整命盘文字与当前虚岁（chartText = fullChartText(chart, { currentAge: 35, currentYear: 2026 }) + 【本轮带上的盘】）',
         J(Object.keys(b0)) === J(['chartText', 'mode', 'question', 'history', 'meta']) &&
         b0.chartText.startsWith(fullNatal + '\n\n【本轮带上的盘】') && b0.meta.currentAge === 35 && b0.meta.currentYear === 2026,
