@@ -99,9 +99,10 @@
 - **npm 已发布 `dsh-ziwei@2.4.0`**（latest，registry 记录的时间是 2026-12-10T16:52Z，2026-12-14 查到的；tag `v2.4.0` 与 GitHub Release 齐全）：报告页「存为 PDF」（系统打印窗口，文字能复制、中文不乱码），原来的「下载报告」改名「下载网页版」。
   只改了面板这一半。发布提交在 `NeoJubao/feature-report-pdf-download`，顺序和前几版一样；这一版在打 tag 之前多一道：
   作者先在真实 DSH 桌面端点一次「存为 PDF」，确认弹出打印窗口。`npm publish dist/dsh-ziwei/dsh-ziwei-2.4.0.tgz --access public` 由作者执行。
-- **`dsh-ziwei@2.5.0` 待发布**（2026-12-14）：支持 DSH 0.3（路由用 webServer 交来的 Peer）、诊断日志改到 `~/.dsh/logs/ziwei-workbench/` 并异步写、
+- **npm 已发布 `dsh-ziwei@2.5.0`**（latest，registry 记录的时间是 2026-12-14T15:49Z；npm 上的 shasum 和 integrity 与本机打出的 tarball、也就是 Release 的附件一致；tag `v2.5.0` 与 GitHub Release 齐全）：支持 DSH 0.3（路由用 webServer 交来的 Peer）、诊断日志改到 `~/.dsh/logs/ziwei-workbench/` 并异步写、
   紫微师按正在看的那一层回答（层标签、问题里的时间词）、流年和虚岁按农历年。Host 半和面板都改了。发布提交在 `chore/release-2.5.0`，顺序和前几版一样；
-  打 tag 之前作者先在真实 DSH 里看一次（见 §0.5）。`npm publish dist/dsh-ziwei/dsh-ziwei-2.5.0.tgz --access public` 由作者执行。
+  CI run `49325024247` 全绿后 `main` 快进到发布提交 `355f828`，作者在本机执行 `npm publish`（第一次报 E404，是本机 npm 登录失效，`npm login` 后重发成功），
+  之后打签名 tag `v2.5.0`、建 GitHub Release（附 tarball，sha256 写在 Release 说明里）。§0.5 的「2.5.0 真机走查」由作者勾。
 - **从 1.x 升到 2.0.0 的路径没有实测**：1.6.0 面板里「检查更新」给的命令是 `dsh plugin … update dsh-ziwei`，
   它会不会越过 profile 里记下的 1.x 范围不确定；README、INSTALL、CHANGELOG 里写的是显式安装 `dsh-ziwei@2.0.0`。
 - **CI 已绿**：三平台 × Node 22/24（run `42480774977`，workflow `ci.yml`）；
