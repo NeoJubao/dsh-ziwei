@@ -27,7 +27,10 @@
  *   AssistantError      错误条：可接着写的给「接着写」，其余给「重试」；模型没作答或调用失败时多一个「换个模型」
  *   AssistantSuggest    引导问题，常驻在输入框上方（不只在空对话时）：选中的宫、当前时间层级、两条通用问题
  *   AssistantQuote      引用条（session.quote）
- *   AssistantComposer   输入区 form.zp-as-form：上面是输入框，下面一行 div.zp-as-tools 是模型按钮（68-models 的 ModelChip）
+ *   AssistantLayer      输入区工具行最左边的层标签（spec 2026-12-14_assistant-chart-layer）：这次提问带哪一层。带上了是金色的
+ *                       「流月 · 这个月」+ ✕；点掉了是按钮「只用本命 · 带上流月」；本命页签或排不出运限时是中性的「本命盘」。
+ *                       带了层的提问，气泡下面一行小字标出当时用的层（AssistantMsg，绝对叫法，例如「流月 · 2026年农历十月」）
+ *   AssistantComposer   输入区 form.zp-as-form：上面是输入框，下面一行 div.zp-as-tools 是层标签、模型按钮（68-models 的 ModelChip）
  *                       和发送键。草稿在 store 的 drafts 里（按盘、只在内存）；Enter 发送、Shift+Enter 换行、
  *                       输入法组字时不发；对话在跑时发送键换成停止键。报告在写时不能提问（一张盘同时只有一个任务），
  *                       发送键禁用、不变成停止键：停报告在报告页，免得在这里一按停掉写了几分钟的报告
@@ -179,6 +182,13 @@ function asSuggestOf(s, store) {
 
 function asQuoteOf(s) {
   return s.session.quote;
+}
+
+/* 层标签只选原始值：叫法、名字（「流月」「童限」）、点没点掉 */
+function asLayerOf(s, store) {
+  const cl = store.composerLayer();
+  const l = cl.layer;
+  return { label: l ? l.label : '', name: l ? String(l.label).split(' · ')[0] : '', muted: !!cl.muted, outOfRange: !!cl.outOfRange };
 }
 
 function asComposerOf(s, store) {
@@ -428,9 +438,13 @@ function AssistantThread(props) {
     ref: boxRef, onScroll: onScroll
   },
   empty ? h(AssistantEmpty, { key: 'empty', floating: props.floating, focusInput: props.focusInput }) : null,
-  m.thread.map(function (msg, i) {
-    return h(AssistantMsg, { key: i, role: msg.role, content: msg.content });
-  }),
+  m.thread.reduce(function (out, msg, i) {
+    out.push(h(AssistantMsg, { key: i, role: msg.role, content: msg.content }));
+    /* 带了层的提问：气泡下面一行小字标出当时用的层（记录里存的是绝对叫法，日后回看不会错） */
+    const layer = msg.role === 'user' && msg.layer && msg.layer.label ? String(msg.layer.label) : '';
+    if (layer) out.push(h('div', { key: 'layer-' + i, className: 'zp-msg-layer', title: t('asLayerMsgHint', { label: layer }) }, layer));
+    return out;
+  }, []),
   m.chat ? h('div', { key: 'typing', className: 'zp-typing' },
     h('span', { className: 'zp-pulse', 'aria-hidden': true }),
     t(m.retried ? 'asRetrying' : (m.thinking ? 'asThinking' : 'asWriting'))) : null,
@@ -593,6 +607,30 @@ function AssistantQuote() {
     }, h(Icon, { name: 'close', size: 12 })));
 }
 
+/* ---------------- 层标签 ---------------- */
+function AssistantLayer() {
+  const m = useStore(asLayerOf);
+  const store = appStore();
+  if (!m.label) {
+    return h('span', { className: 'zp-layer', title: t(m.outOfRange ? 'asLayerOutHint' : 'asLayerNatalHint') },
+      h('span', { className: 'zp-layer-text' }, t('asLayerNatal')));
+  }
+  if (m.muted) {
+    const add = t('asLayerAdd', { name: m.name });
+    return h('button', {
+      type: 'button', className: 'zp-layer zp-layer-off', title: add, 'aria-label': add,
+      onClick: function () { store.setLayerMute(false); }
+    }, h('span', { className: 'zp-layer-text' }, t('asLayerOff', { name: m.name })));
+  }
+  const drop = t('asLayerDrop', { name: m.name });
+  return h('span', { className: 'zp-layer zp-layer-on' },
+    h('span', { className: 'zp-layer-text', title: t('asLayerOnHint', { label: m.label }) }, m.label),
+    h('button', {
+      type: 'button', title: drop, 'aria-label': drop,
+      onClick: function () { store.setLayerMute(true); }
+    }, h(Icon, { name: 'close', size: 12 })));
+}
+
 /* ---------------- 输入框 ---------------- */
 function AssistantComposer(props) {
   const m = useStore(asComposerOf);
@@ -636,6 +674,7 @@ function AssistantComposer(props) {
   }),
   /* 输入框下面一行：左边是模型按钮，右边是发送 / 停止 */
   h('div', { className: 'zp-as-tools' },
+    h(AssistantLayer, null),
     h(ModelChip, null),
     h('span', { className: 'zp-grow' }),
     chatting

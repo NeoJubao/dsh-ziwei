@@ -3245,6 +3245,14 @@ const DICT = {
     "asSend": "发送",
     "asStop": "停止",
     "asDisclaimer": "传统文化解读，仅供参考，不构成专业建议",
+    "asLayerNatal": "本命盘",
+    "asLayerNatalHint": "这次提问用本命盘，同时带上当前大限和今年流年。切到大限、流年、流月、流日页签，就带上那一层",
+    "asLayerOutHint": "这一天排不出运限，这次只用本命盘",
+    "asLayerOnHint": "这次提问带上{label}，以及那时所在的大限和流年",
+    "asLayerDrop": "不带{name}，只用本命盘",
+    "asLayerOff": "只用本命 · 带上{name}",
+    "asLayerAdd": "带上{name}",
+    "asLayerMsgHint": "这一问用的是{label}",
     "rvTitle": "完整报告",
     "rvEmptyHint": "14 个方面，约 3 分钟。写完自动保存在本机，可以下载。",
     "rvEmptyFailed": "上次没写成：{reason}",
@@ -3784,6 +3792,14 @@ const DICT = {
     "asSend": "Send",
     "asStop": "Stop",
     "asDisclaimer": "Traditional interpretation for reference only, not professional advice",
+    "asLayerNatal": "Natal chart",
+    "asLayerNatalHint": "This question uses the natal chart with the current decade and year. Switch to a decade, year, month or day tab to include that layer",
+    "asLayerOutHint": "No timing chart for this date; this question uses the natal chart only",
+    "asLayerOnHint": "This question includes {label}, with the decade and year it falls in",
+    "asLayerDrop": "Leave out {name}; use the natal chart only",
+    "asLayerOff": "Natal only · add {name}",
+    "asLayerAdd": "Include {name}",
+    "asLayerMsgHint": "Asked with {label}",
     "rvTitle": "Full report",
     "rvEmptyHint": "14 areas, about 3 minutes. Saved on this device when done, and downloadable.",
     "rvEmptyFailed": "The last attempt failed: {reason}",
@@ -10653,12 +10669,14 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
  *       div.zp-as-empty                       面板空着时：一句话 + 速览 + 起手动作 + 示例问题
  *         p.zp-l1, section.zp-quick > h4 + p（速览，本地算的）, div.zp-as-starts > button.zp-btn
  *       div.zp-msg.zp-me（+ q 引用）
+ *       div.zp-msg-layer                      带了层的提问：气泡下面一行小字，标出当时用的层（金点 + 绝对叫法）
  *       div.zp-msg.zp-bot > div.zp-md         回答（zp-md-h* / zp-md-p / zp-md-li / zp-md-quote / zp-md-table / zp-md-gap / zp-md-rule）
  *       div.zp-typing > span.zp-pulse + 文字  正在思考 / 正在写
  *     div.zp-as-error > span + button         出错：接着写 / 重试
  *     div.zp-suggest[role=group] > button     引导问题，常驻（放不下就换行，不藏在横向滚动里）
  *     div.zp-quote > span + button            引用条
- *     form.zp-as-form > textarea + div.zp-as-tools > button.zp-model（模型）+ span.zp-grow + button.zp-send（生成中换成停止，加 zp-stop）
+ *     form.zp-as-form > textarea + div.zp-as-tools > 层标签 + button.zp-model（模型）+ span.zp-grow + button.zp-send（生成中换成停止，加 zp-stop）
+ *       层标签：span.zp-layer（本命，中性）| span.zp-layer.zp-layer-on > span.zp-layer-text + button（✕）| button.zp-layer.zp-layer-off
  *     div.zp-as-foot                          免责声明
  * ================================================================ */
 .zp-assistant {
@@ -10815,6 +10833,31 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
   color: var(--zp-ink-3);
   font-size: 12px;
   quotes: none;
+}
+/* 带了层的提问：气泡下面一行小字。贴着气泡（对话区的间距是 16px，这里收回 12px），右对齐，金点和盘面运限标记同色 */
+.zp-msg-layer {
+  /* 对话区是会滚动的竖排 flex：这一行有 overflow: hidden（为了省略号），不写 flex: none 会在内容超出时被压成 0 高 */
+  flex: none;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 86%;
+  margin-top: -12px;
+  color: var(--zp-ink-4);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zp-msg-layer::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--zp-gold);
 }
 .zp-msg.zp-bot { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere }
 /* 栏够宽（不小于 480px，中档浮出时正好是这个宽度）时回答的正文大一号。
@@ -11030,6 +11073,52 @@ html[data-platform="darwin"] .zp-root .zp-sky { top: calc(-1 * var(--dsh-frame-t
 .zp-as-form textarea::placeholder { color: var(--zp-ink-4) }
 .zp-as-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: -8px }
 .zp-as-tools .zp-model { flex: 0 1 auto; min-width: 0 }
+/* 层标签（spec 2026-12-14_assistant-chart-layer）：chip（高 28、全圆角）。工具行整体左移了 8px 让模型按钮的字对齐输入框，
+   层标签有底色和描边，补回 8px 让它的边对齐输入框。放不下时先截模型名（用的是哪一层比用哪个模型要紧），
+   层标签最多占工具行的六成，再长才截断；发送键不被挤掉 */
+.zp-layer {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(220px, 60%);
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--zp-line-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.zp-root .zp-layer { color: var(--zp-ink-3) }
+.zp-layer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+/* 带上了某一层：金色，和盘面上运限的标记同一个色 */
+.zp-layer.zp-layer-on {
+  padding-right: 4px;
+  background: color-mix(in srgb, var(--zp-gold) 16%, transparent);
+  box-shadow: none;
+  font-weight: 500;
+}
+.zp-root .zp-layer.zp-layer-on { color: var(--zp-gold-text) }
+.zp-layer-on button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+.zp-root .zp-layer-on button { color: var(--zp-gold-text) }
+.zp-root .zp-layer-on button:hover { background: color-mix(in srgb, var(--zp-gold) 24%, transparent) }
+/* 点掉了：虚线描边的按钮，点了恢复 */
+.zp-layer.zp-layer-off { box-shadow: none; border: 1px dashed var(--zp-line-2); cursor: pointer }
+.zp-root .zp-layer.zp-layer-off:hover { background: var(--zp-hover); color: var(--zp-ink) }
 .zp-send.zp-stop { background: var(--zp-hover); box-shadow: inset 0 0 0 1px var(--zp-line) }
 .zp-root .zp-send.zp-stop { color: var(--zp-ink) }
 .zp-as-foot {
@@ -14705,7 +14794,10 @@ function BoardLines() {
  *   AssistantError      错误条：可接着写的给「接着写」，其余给「重试」；模型没作答或调用失败时多一个「换个模型」
  *   AssistantSuggest    引导问题，常驻在输入框上方（不只在空对话时）：选中的宫、当前时间层级、两条通用问题
  *   AssistantQuote      引用条（session.quote）
- *   AssistantComposer   输入区 form.zp-as-form：上面是输入框，下面一行 div.zp-as-tools 是模型按钮（68-models 的 ModelChip）
+ *   AssistantLayer      输入区工具行最左边的层标签（spec 2026-12-14_assistant-chart-layer）：这次提问带哪一层。带上了是金色的
+ *                       「流月 · 这个月」+ ✕；点掉了是按钮「只用本命 · 带上流月」；本命页签或排不出运限时是中性的「本命盘」。
+ *                       带了层的提问，气泡下面一行小字标出当时用的层（AssistantMsg，绝对叫法，例如「流月 · 2026年农历十月」）
+ *   AssistantComposer   输入区 form.zp-as-form：上面是输入框，下面一行 div.zp-as-tools 是层标签、模型按钮（68-models 的 ModelChip）
  *                       和发送键。草稿在 store 的 drafts 里（按盘、只在内存）；Enter 发送、Shift+Enter 换行、
  *                       输入法组字时不发；对话在跑时发送键换成停止键。报告在写时不能提问（一张盘同时只有一个任务），
  *                       发送键禁用、不变成停止键：停报告在报告页，免得在这里一按停掉写了几分钟的报告
@@ -14857,6 +14949,13 @@ function asSuggestOf(s, store) {
 
 function asQuoteOf(s) {
   return s.session.quote;
+}
+
+/* 层标签只选原始值：叫法、名字（「流月」「童限」）、点没点掉 */
+function asLayerOf(s, store) {
+  const cl = store.composerLayer();
+  const l = cl.layer;
+  return { label: l ? l.label : '', name: l ? String(l.label).split(' · ')[0] : '', muted: !!cl.muted, outOfRange: !!cl.outOfRange };
 }
 
 function asComposerOf(s, store) {
@@ -15106,9 +15205,13 @@ function AssistantThread(props) {
     ref: boxRef, onScroll: onScroll
   },
   empty ? h(AssistantEmpty, { key: 'empty', floating: props.floating, focusInput: props.focusInput }) : null,
-  m.thread.map(function (msg, i) {
-    return h(AssistantMsg, { key: i, role: msg.role, content: msg.content });
-  }),
+  m.thread.reduce(function (out, msg, i) {
+    out.push(h(AssistantMsg, { key: i, role: msg.role, content: msg.content }));
+    /* 带了层的提问：气泡下面一行小字标出当时用的层（记录里存的是绝对叫法，日后回看不会错） */
+    const layer = msg.role === 'user' && msg.layer && msg.layer.label ? String(msg.layer.label) : '';
+    if (layer) out.push(h('div', { key: 'layer-' + i, className: 'zp-msg-layer', title: t('asLayerMsgHint', { label: layer }) }, layer));
+    return out;
+  }, []),
   m.chat ? h('div', { key: 'typing', className: 'zp-typing' },
     h('span', { className: 'zp-pulse', 'aria-hidden': true }),
     t(m.retried ? 'asRetrying' : (m.thinking ? 'asThinking' : 'asWriting'))) : null,
@@ -15271,6 +15374,30 @@ function AssistantQuote() {
     }, h(Icon, { name: 'close', size: 12 })));
 }
 
+/* ---------------- 层标签 ---------------- */
+function AssistantLayer() {
+  const m = useStore(asLayerOf);
+  const store = appStore();
+  if (!m.label) {
+    return h('span', { className: 'zp-layer', title: t(m.outOfRange ? 'asLayerOutHint' : 'asLayerNatalHint') },
+      h('span', { className: 'zp-layer-text' }, t('asLayerNatal')));
+  }
+  if (m.muted) {
+    const add = t('asLayerAdd', { name: m.name });
+    return h('button', {
+      type: 'button', className: 'zp-layer zp-layer-off', title: add, 'aria-label': add,
+      onClick: function () { store.setLayerMute(false); }
+    }, h('span', { className: 'zp-layer-text' }, t('asLayerOff', { name: m.name })));
+  }
+  const drop = t('asLayerDrop', { name: m.name });
+  return h('span', { className: 'zp-layer zp-layer-on' },
+    h('span', { className: 'zp-layer-text', title: t('asLayerOnHint', { label: m.label }) }, m.label),
+    h('button', {
+      type: 'button', title: drop, 'aria-label': drop,
+      onClick: function () { store.setLayerMute(true); }
+    }, h(Icon, { name: 'close', size: 12 })));
+}
+
 /* ---------------- 输入框 ---------------- */
 function AssistantComposer(props) {
   const m = useStore(asComposerOf);
@@ -15314,6 +15441,7 @@ function AssistantComposer(props) {
   }),
   /* 输入框下面一行：左边是模型按钮，右边是发送 / 停止 */
   h('div', { className: 'zp-as-tools' },
+    h(AssistantLayer, null),
     h(ModelChip, null),
     h('span', { className: 'zp-grow' }),
     chatting

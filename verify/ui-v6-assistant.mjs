@@ -543,6 +543,59 @@ export default async function assistantChecks(t) {
   });
 
   /* ---------------------------------------------------------------- */
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：输入区的层标签、气泡下面标出用的层 */
+  section('紫微师：层标签和气泡上的层');
+  await safe('层标签', async () => {
+    const tools = () => one(panel(), 'zp-as-tools');
+    const chip = () => one(tools(), 'zp-layer');
+    store.setTab('natal');
+    rt.flush();
+    let c = chip();
+    eq('本命页签：工具行里有中性的「本命盘」（不是金色的、没有按钮），排在模型按钮前面',
+      [!!c, c && classesOf(c).includes('zp-layer-on'), c && text(c), c && buttons(c).length, findByClass(tools(), 'zp-layer').length,
+        (() => { const all = find(tools(), (n) => classesOf(n).includes('zp-layer') || classesOf(n).includes('zp-model')); return all.map((n) => classesOf(n).includes('zp-layer') ? 'layer' : 'model'); })()],
+      [true, false, '本命盘', 0, 1, ['layer', 'model']]);
+    ok('本命盘的提示说同时带上当前大限和今年流年', /当前大限和今年流年/.test(attr(c, 'title') || ''), attr(c, 'title'));
+    store.setTab('monthly');
+    rt.flush();
+    c = chip();
+    eq('流月页签：金色的「流月 · 这个月」，带一个 ✕（不带流月，只用本命盘）',
+      [classesOf(c).includes('zp-layer-on'), text(c), buttons(c).map((b) => attr(b, 'aria-label'))], [true, '流月 · 这个月', ['不带流月，只用本命盘']]);
+    rt.click(buttons(c)[0]);
+    c = chip();
+    eq('点 ✕：变成按钮「只用本命 · 带上流月」，store 里是点掉的',
+      [c.type, classesOf(c).includes('zp-layer-off'), text(c), attr(c, 'aria-label'), store.composerLayer().muted], ['button', true, '只用本命 · 带上流月', '带上流月', true]);
+    rt.click(c);
+    eq('再点一下恢复成金色', [classesOf(chip()).includes('zp-layer-on'), store.composerLayer().muted], [true, false]);
+    const before = findByClass(log(), 'zp-msg-layer').length;
+    typeDraft('事业怎么样');
+    rt.key(ta(), 'Enter');
+    await step();
+    ok('打字发出去的请求带上了流月', /【当前定位 · 流月】/.test(last().body.chartText));
+    const tags = findByClass(log(), 'zp-msg-layer');
+    eq('气泡下面多了一行，标出这一问用的层（绝对叫法）', [tags.length - before, text(tags[tags.length - 1])], [1, '流月 · 2026年农历十月']);
+    eq('标签不进气泡正文', meTexts().slice(-1), ['事业怎么样']);
+    await finish(last());
+    store.setTab('natal');
+    rt.flush();
+    typeDraft('讲讲命宫');
+    rt.key(ta(), 'Enter');
+    await step();
+    eq('只用本命的提问不标', findByClass(log(), 'zp-msg-layer').length, tags.length);
+    await finish(last());
+    /* 换页签会把选中的宫换成那一层的命宫；还原成命宫，后面的检查照旧 */
+    store.selectPalace(chart.soulIndex);
+    rt.flush();
+  });
+  /* 2026-12-14 预览壳里看到的两处排版问题，假 DOM 量不出来，按样式规则守住 */
+  {
+    const css = readFileSync(join(t.root, 'src', 'ui', 'css', '80-assistant.css'), 'utf8');
+    const rule = (sel) => { const m = css.match(new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}')); return m ? m[1] : ''; };
+    ok('气泡下的层标签 flex: none（对话区滚动时不会被压成 0 高）', /flex: none/.test(rule('.zp-msg-layer')), rule('.zp-msg-layer'));
+    ok('输入区层标签不先缩（flex: 0 0 auto，最多占六成），放不下时先截模型名', /flex: 0 0 auto/.test(rule('.zp-layer')) && /max-width: min\(220px, 60%\)/.test(rule('.zp-layer')), rule('.zp-layer'));
+  }
+
+  /* ---------------------------------------------------------------- */
   section('紫微师：报告里的引用');
   await safe('引用', async () => {
     const long = '段'.repeat(700);

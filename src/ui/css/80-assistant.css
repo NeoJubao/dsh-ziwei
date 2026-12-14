@@ -16,12 +16,14 @@
  *       div.zp-as-empty                       面板空着时：一句话 + 速览 + 起手动作 + 示例问题
  *         p.zp-l1, section.zp-quick > h4 + p（速览，本地算的）, div.zp-as-starts > button.zp-btn
  *       div.zp-msg.zp-me（+ q 引用）
+ *       div.zp-msg-layer                      带了层的提问：气泡下面一行小字，标出当时用的层（金点 + 绝对叫法）
  *       div.zp-msg.zp-bot > div.zp-md         回答（zp-md-h* / zp-md-p / zp-md-li / zp-md-quote / zp-md-table / zp-md-gap / zp-md-rule）
  *       div.zp-typing > span.zp-pulse + 文字  正在思考 / 正在写
  *     div.zp-as-error > span + button         出错：接着写 / 重试
  *     div.zp-suggest[role=group] > button     引导问题，常驻（放不下就换行，不藏在横向滚动里）
  *     div.zp-quote > span + button            引用条
- *     form.zp-as-form > textarea + div.zp-as-tools > button.zp-model（模型）+ span.zp-grow + button.zp-send（生成中换成停止，加 zp-stop）
+ *     form.zp-as-form > textarea + div.zp-as-tools > 层标签 + button.zp-model（模型）+ span.zp-grow + button.zp-send（生成中换成停止，加 zp-stop）
+ *       层标签：span.zp-layer（本命，中性）| span.zp-layer.zp-layer-on > span.zp-layer-text + button（✕）| button.zp-layer.zp-layer-off
  *     div.zp-as-foot                          免责声明
  * ================================================================ */
 .zp-assistant {
@@ -178,6 +180,31 @@
   color: var(--zp-ink-3);
   font-size: 12px;
   quotes: none;
+}
+/* 带了层的提问：气泡下面一行小字。贴着气泡（对话区的间距是 16px，这里收回 12px），右对齐，金点和盘面运限标记同色 */
+.zp-msg-layer {
+  /* 对话区是会滚动的竖排 flex：这一行有 overflow: hidden（为了省略号），不写 flex: none 会在内容超出时被压成 0 高 */
+  flex: none;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 86%;
+  margin-top: -12px;
+  color: var(--zp-ink-4);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zp-msg-layer::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--zp-gold);
 }
 .zp-msg.zp-bot { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere }
 /* 栏够宽（不小于 480px，中档浮出时正好是这个宽度）时回答的正文大一号。
@@ -393,6 +420,52 @@
 .zp-as-form textarea::placeholder { color: var(--zp-ink-4) }
 .zp-as-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: -8px }
 .zp-as-tools .zp-model { flex: 0 1 auto; min-width: 0 }
+/* 层标签（spec 2026-12-14_assistant-chart-layer）：chip（高 28、全圆角）。工具行整体左移了 8px 让模型按钮的字对齐输入框，
+   层标签有底色和描边，补回 8px 让它的边对齐输入框。放不下时先截模型名（用的是哪一层比用哪个模型要紧），
+   层标签最多占工具行的六成，再长才截断；发送键不被挤掉 */
+.zp-layer {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(220px, 60%);
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--zp-line-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.zp-root .zp-layer { color: var(--zp-ink-3) }
+.zp-layer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+/* 带上了某一层：金色，和盘面上运限的标记同一个色 */
+.zp-layer.zp-layer-on {
+  padding-right: 4px;
+  background: color-mix(in srgb, var(--zp-gold) 16%, transparent);
+  box-shadow: none;
+  font-weight: 500;
+}
+.zp-root .zp-layer.zp-layer-on { color: var(--zp-gold-text) }
+.zp-layer-on button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+.zp-root .zp-layer-on button { color: var(--zp-gold-text) }
+.zp-root .zp-layer-on button:hover { background: color-mix(in srgb, var(--zp-gold) 24%, transparent) }
+/* 点掉了：虚线描边的按钮，点了恢复 */
+.zp-layer.zp-layer-off { box-shadow: none; border: 1px dashed var(--zp-line-2); cursor: pointer }
+.zp-root .zp-layer.zp-layer-off:hover { background: var(--zp-hover); color: var(--zp-ink) }
 .zp-send.zp-stop { background: var(--zp-hover); box-shadow: inset 0 0 0 1px var(--zp-line) }
 .zp-root .zp-send.zp-stop { color: var(--zp-ink) }
 .zp-as-foot {

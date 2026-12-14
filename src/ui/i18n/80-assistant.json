@@ -53,5 +53,13 @@
   "asWaitReport": ["报告写完后再提问", "Ask once the report is finished"],
   "asSend": ["发送", "Send"],
   "asStop": ["停止", "Stop"],
-  "asDisclaimer": ["传统文化解读，仅供参考，不构成专业建议", "Traditional interpretation for reference only, not professional advice"]
+  "asDisclaimer": ["传统文化解读，仅供参考，不构成专业建议", "Traditional interpretation for reference only, not professional advice"],
+  "asLayerNatal": ["本命盘", "Natal chart"],
+  "asLayerNatalHint": ["这次提问用本命盘，同时带上当前大限和今年流年。切到大限、流年、流月、流日页签，就带上那一层", "This question uses the natal chart with the current decade and year. Switch to a decade, year, month or day tab to include that layer"],
+  "asLayerOutHint": ["这一天排不出运限，这次只用本命盘", "No timing chart for this date; this question uses the natal chart only"],
+  "asLayerOnHint": ["这次提问带上{label}，以及那时所在的大限和流年", "This question includes {label}, with the decade and year it falls in"],
+  "asLayerDrop": ["不带{name}，只用本命盘", "Leave out {name}; use the natal chart only"],
+  "asLayerOff": ["只用本命 · 带上{name}", "Natal only · add {name}"],
+  "asLayerAdd": ["带上{name}", "Include {name}"],
+  "asLayerMsgHint": ["这一问用的是{label}", "Asked with {label}"]
 }
