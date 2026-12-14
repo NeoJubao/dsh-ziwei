@@ -76,6 +76,7 @@ export default async function store(t) {
   const S = loaded && loaded.win.ZWStore;
   const E = loaded && loaded.win.ZWEngine;
   const C = loaded && loaded.win.ZWCore;
+  const Z = loaded && loaded.win.ZWUi;
   ok('拿到 window.ZWStore、ZWEngine、ZWCore', !!S && !!E && !!C);
   if (!S || !E || !C) return;
   const API = ['createStore', 'getStore', 'buildInterpretBody', 'openInterpretStream'];
@@ -227,24 +228,27 @@ export default async function store(t) {
   section('v6 store：buildInterpretBody');
   const B = (o) => S.buildInterpretBody(Object.assign({ chart, input: GOLDEN, now: NOW, core: C, tab: 'natal', when: TODAY, mode: 'brief', question: '事业', history: [] }, o));
   const full = C.fullChartText(chart, { currentAge: 35, currentYear: 2026 });
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：问答的命盘文本末尾多一段【本轮带上的盘】 */
+  const INV0 = Z.layerInventory(chart, null, { lunarYear: 2026, age: 35 });
+  const fullInv = full + '\n\n' + INV0;
   const b0 = B({});
   eq('请求体字段：chartText, mode, question, history, meta', Object.keys(b0), ['chartText', 'mode', 'question', 'history', 'meta']);
   eq('meta：称呼、出生地、职业、性别、虚岁 35、2026 年、两个聚焦为空', b0.meta,
     { name: '', place: '', occupation: '', gender: 'male', currentAge: 35, currentYear: 2026, decadalFocus: null, yearlyFocus: null });
-  ok('chartText === fullChartText(chart, { currentAge: 35, currentYear: 2026 })，以引擎的命盘文字开头',
-    b0.chartText === full && b0.chartText.startsWith(E.chartText(chart)));
+  ok('chartText = fullChartText(chart, { currentAge: 35, currentYear: 2026 }) + 空行 + 【本轮带上的盘】，以引擎的命盘文字开头',
+    b0.chartText === fullInv && b0.chartText.startsWith(E.chartText(chart)), b0.chartText.slice(full.length));
   eq('mode：report 原样，其他一律 brief；question 原样', [B({ mode: 'report' }).mode, B({ mode: 'x' }).mode, b0.question], ['report', 'brief', '事业']);
   const meta2 = B({ input: Object.assign({}, GOLDEN, { name: '测试', place: '某地', occupation: '工程师', gender: 'female' }) }).meta;
   eq('meta 的称呼、出生地、职业、性别取自输入', [meta2.name, meta2.place, meta2.occupation, meta2.gender], ['测试', '某地', '工程师', 'female']);
   const hist = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i, extra: 1 }));
   const bh = B({ history: hist }).history;
   eq('history 只带最后 20 条，只留 role / content', [bh.length, bh[0], bh[19]], [20, { role: 'user', content: 'm10' }, { role: 'assistant', content: 'm29' }]);
-  eq('没有 scope 时各页签都不带聚焦', ['decadal', 'yearly', 'monthly', 'daily'].map((tab) => { const b = B({ tab }); return [b.meta.decadalFocus, b.meta.yearlyFocus, b.chartText === full, b.question]; }),
+  eq('没有 scope 时各页签都不带聚焦', ['decadal', 'yearly', 'monthly', 'daily'].map((tab) => { const b = B({ tab }); return [b.meta.decadalFocus, b.meta.yearlyFocus, b.chartText === fullInv, b.question]; }),
     [[null, null, true, '事业'], [null, null, true, '事业'], [null, null, true, '事业'], [null, null, true, '事业']]);
   const bd = B({ tab: 'decadal', scope: true });
   const by = B({ tab: 'yearly', scope: true });
   eq('scope + 大限 → meta.decadalFocus [33, 42]；流年 → meta.yearlyFocus 2026；chartText 不变',
-    [bd.meta.decadalFocus, bd.meta.yearlyFocus, bd.chartText === full, bd.question, by.meta.decadalFocus, by.meta.yearlyFocus, by.chartText === full, by.question],
+    [bd.meta.decadalFocus, bd.meta.yearlyFocus, bd.chartText === fullInv, bd.question, by.meta.decadalFocus, by.meta.yearlyFocus, by.chartText === fullInv, by.question],
     [[33, 42], null, true, '事业', null, 2026, true, '事业']);
   const bm = B({ tab: 'monthly', scope: true });
   ok('scope + 流月 → chartText = 全文 + 空行 + 【当前定位 · 流月】（己亥月）',
@@ -254,8 +258,35 @@ export default async function store(t) {
   const bdd = B({ tab: 'daily', scope: true });
   ok('scope + 流日 → 定位先流月（己亥月）、再流日 2026-11-19 丁酉日，question 带聚焦', bdd.chartText.startsWith(full + '\n\n【当前定位 · 流月】') && bdd.chartText.includes('\n\n【当前定位 · 流日】公历 2026-11-19') &&
     bdd.chartText.includes('丁酉') && bdd.question.startsWith('【本轮聚焦】'), bdd.chartText.slice(full.length, full.length + 80));
-  eq('scope + 本命 → 什么都不加', [B({ scope: true }).chartText === full, B({ scope: true }).question, B({ scope: true }).meta.decadalFocus], [true, '事业', null]);
+  eq('scope + 本命 → 什么都不加（只有清单）', [B({ scope: true }).chartText === fullInv, B({ scope: true }).question, B({ scope: true }).meta.decadalFocus], [true, '事业', null]);
   eq('空问题 + 流月 scope → question 只有聚焦说明', B({ tab: 'monthly', scope: true, question: '' }).question.startsWith('【本轮聚焦】'), true);
+
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：定位按这一层那一天的农历年和虚岁算；末尾列出本轮带上的盘 */
+  section('v6 store：buildInterpretBody 按这一层的日子定位');
+  {
+    const LO = (tab, w) => Z.layerOf(chart, tab, w, TODAY);
+    const y30 = B({ layer: LO('yearly', { y: 2030, m: 7, d: 1 }), question: '这一年怎么样' });
+    eq('流年 2030：meta 写 2030 年、虚岁 39、yearlyFocus 2030', [y30.meta.currentYear, y30.meta.currentAge, y30.meta.yearlyFocus, y30.meta.decadalFocus], [2030, 39, 2030, null]);
+    ok('流年 2030：命盘文本的「当前定位」是 2030 年（庚戌），不是今天的 2026 年', /排盘基准年 2030，虚岁 39/.test(y30.chartText) && /流年 2030：庚戌/.test(y30.chartText) && !/流年 2026：/.test(y30.chartText),
+      (y30.chartText.match(/【当前定位】[^\n]*/) || [''])[0]);
+    const spring = B({ now: new Date(2027, 0, 20, 12, 0, 0).getTime() });
+    ok('只用本命、今天在春节前（2027-01-20）：按农历 2026 年（丙午）、虚岁 35，不是公历 2027', spring.meta.currentYear === 2026 && spring.meta.currentAge === 35 &&
+      /流年 2026：丙午/.test(spring.chartText) && !/流年 2027/.test(spring.chartText), J([spring.meta.currentYear, spring.meta.currentAge]));
+    const m27 = B({ layer: LO('monthly', { y: 2027, m: 2, d: 10 }) });
+    ok('流月 2027 年正月：定位是 2027 年（丁未）、虚岁 36，流月段是壬寅月', m27.meta.currentYear === 2027 && m27.meta.currentAge === 36 &&
+      /流年 2027：丁未/.test(m27.chartText) && /【当前定位 · 流月】[^\n]*壬寅月/.test(m27.chartText), J([m27.meta.currentYear, m27.meta.currentAge]));
+    const mon = B({ layer: LO('monthly', TODAY) });
+    ok('带流月：命盘文本 = 全文 + 流月段 + 清单（清单说没带上流日）', mon.chartText.startsWith(full + '\n\n【当前定位 · 流月】') &&
+      mon.chartText.endsWith('\n\n' + Z.layerInventory(chart, LO('monthly', TODAY), { lunarYear: 2026, age: 35 })) && /没带上：流日。/.test(mon.chartText));
+    const day = B({ layer: LO('daily', TODAY) });
+    ok('带流日：先流月段、再流日段，清单把两层都列上', day.chartText.includes('\n\n【当前定位 · 流月】') && day.chartText.includes('\n\n【当前定位 · 流日】') &&
+      /流月（农历2026年十月）和流日（公历 2026-11-19）/.test(day.chartText) && !/没带上：/.test(day.chartText));
+    eq('带大限：decadalFocus 照旧', B({ layer: LO('decadal', TODAY) }).meta.decadalFocus, [33, 42]);
+    eq('超出范围的层当作没有：退回本命', B({ layer: LO('daily', { y: 1990, m: 1, d: 1 }) }).chartText === fullInv, true);
+    ok('报告不加清单', !/【本轮带上的盘】/.test(B({ mode: 'report' }).chartText));
+    const cast = B({ scope: { contextBlock: '【当前定位】起课', focusLine: '【本轮聚焦】课' } });
+    ok('现成的定位（起课）不加清单，命盘文本以它结尾', cast.chartText.endsWith('\n\n【当前定位】起课') && !/【本轮带上的盘】/.test(cast.chartText));
+  }
 
   /* ================================================================ */
   const mk = (o = {}) => {
@@ -630,6 +661,82 @@ export default async function store(t) {
     st.openChart(b.id);
     ct2.action.run();
     eq('换了盘再撤销 → 不动（A 仍是空的，B 也是空的）', [st.reading(KEY_A).thread, st.reading(KEY_B).thread], [[], []]);
+  }
+
+  /* 2026-12-14（spec 2026-12-14_assistant-chart-layer）：打字提问带哪一层、气泡记下用的层、点掉和自动恢复 */
+  section('v6 store：提问带上正在看的那一层');
+  {
+    const { st, fetch } = mk();
+    const a = st.addChart(GOLDEN, '甲');
+    st.openChart(a.id);
+    st.setPanel(true);
+    const lastUser = () => { const th = st.reading().thread; for (let i = th.length - 1; i >= 0; i--) if (th[i].role === 'user') return th[i]; return null; };
+    const done = async () => { last(fetch).send('done', { text: '答' }); await settle(); };
+    eq('本命页签：没有层、没有点掉', st.composerLayer(), { layer: null, muted: false, outOfRange: false });
+    st.ask('你拿下流月的盘再看看啊');
+    await settle();
+    let body = last(fetch).body;
+    ok('本命页签打「你拿下流月的盘再看看啊」：带上当月流月（己亥月），聚焦说明在问题前面',
+      /\n\n【当前定位 · 流月】[^\n]*己亥月/.test(body.chartText) && body.question.startsWith('【本轮聚焦】') && body.question.endsWith('你拿下流月的盘再看看啊'), body.question);
+    eq('这一问的气泡记下用的层（绝对叫法和日期）', lastUser(),
+      { role: 'user', content: '你拿下流月的盘再看看啊', layer: { tab: 'monthly', label: '流月 · 2026年农历十月', when: TODAY } });
+    await done();
+    st.ask('事业怎么样');
+    await settle();
+    body = last(fetch).body;
+    ok('本命页签、没有时间词：只用本命，清单说没带上流月、流日', !/【当前定位 · 流月】/.test(body.chartText) && /没带上：流月、流日。/.test(body.chartText));
+    eq('只用本命的提问不记层', lastUser(), { role: 'user', content: '事业怎么样' });
+    await done();
+
+    st.setTab('monthly');
+    const cl = st.composerLayer();
+    eq('流月页签：层是「流月 · 这个月」，没点掉', [cl.layer && cl.layer.label, cl.muted, cl.outOfRange], ['流月 · 这个月', false, false]);
+    st.ask('事业怎么样');
+    await settle();
+    ok('流月页签打字提问：自动带上流月', /【当前定位 · 流月】/.test(last(fetch).body.chartText));
+    eq('气泡记下流月', lastUser().layer, { tab: 'monthly', label: '流月 · 2026年农历十月', when: TODAY });
+    await done();
+    ok('setLayerMute(true) → true', st.setLayerMute(true) === true);
+    eq('点掉之后：muted', st.composerLayer().muted, true);
+    st.ask('事业怎么样');
+    await settle();
+    ok('点掉之后提问：不带流月，气泡不记层', !/【当前定位 · 流月】/.test(last(fetch).body.chartText) && !lastUser().layer);
+    await done();
+    st.ask('今天呢');
+    await settle();
+    ok('点掉了也照问题里的时间词来：「今天呢」带上流日（含流月）', /【当前定位 · 流日】/.test(last(fetch).body.chartText) && lastUser().layer.tab === 'daily');
+    await done();
+    st.setLayerMute(false);
+    eq('setLayerMute(false) 恢复', st.composerLayer().muted, false);
+    st.setLayerMute(true);
+    st.setTab('yearly');
+    eq('换页签后自动恢复，标签是「流年 · 今年」', [st.composerLayer().muted, st.composerLayer().layer.label], [false, '流年 · 今年']);
+    st.setLayerMute(true);
+    st.stepScope(1);
+    eq('换日期后也自动恢复，标签是「流年 · 明年」', [st.composerLayer().muted, st.composerLayer().layer.label], [false, '流年 · 明年']);
+    st.ask('这个月呢');
+    await settle();
+    eq('流年页签打「这个月呢」：问题里的时间词优先，带当月流月', [/【当前定位 · 流月】/.test(last(fetch).body.chartText), lastUser().layer.tab], [true, 'monthly']);
+    await done();
+    st.ask('');
+    await settle();
+    ok('速览（空问题）只用本命：没有流年聚焦、没有流月段', last(fetch).body.meta.yearlyFocus === null && !/【当前定位 · 流月】/.test(last(fetch).body.chartText));
+    await done();
+    st.ask('事业', { scope: false });
+    await settle();
+    ok('scope: false 只用本命', last(fetch).body.meta.yearlyFocus === null && !lastUser().layer);
+    await done();
+    st.ask('事业');
+    await settle();
+    eq('流年页签（明年）打字提问：带明年流年，定位也是 2027 年', [last(fetch).body.meta.yearlyFocus, last(fetch).body.meta.currentYear, lastUser().layer.label], [2027, 2027, '流年 · 2027年']);
+    last(fetch).send('error', { reason: '失败', kind: 'error' });
+    await settle();
+    st.retryChat();
+    await settle();
+    eq('重试用原来那一问的层，气泡的层不变', [last(fetch).body.meta.yearlyFocus, lastUser().layer.label], [2027, '流年 · 2027年']);
+    await done();
+    st.setTab('natal');
+    eq('回到本命页签：没有层', st.composerLayer().layer, null);
   }
   {
     const { st, fetch } = mk();

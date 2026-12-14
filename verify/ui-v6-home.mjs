@@ -325,7 +325,8 @@ export default async function homeChecks(t) {
     await env.settleAll();
     const s = store.getState().session;
     eq('发送问题：打开聚焦的盘（本命）、打开紫微师、把问题发出去', [s.view, s.chartId, s.tab, s.panelOpen, pipe.calls.length, pipe.calls[0] && pipe.calls[0].body.question, store.reading().thread[0]],
-      ['chart', a.id, 'natal', true, 1, '今年适合换工作吗', { role: 'user', content: '今年适合换工作吗' }]);
+      /* 问题里有「今年」：带上今年流年，气泡记下这一层（spec 2026-12-14_assistant-chart-layer） */
+      ['chart', a.id, 'natal', true, 1, '今年适合换工作吗', { role: 'user', content: '今年适合换工作吗', layer: { tab: 'yearly', label: '流年 · 2026年', when: { y: 2026, m: 11, d: 19 } } }]);
     pipe.calls[0].send('done', { text: '答' });
     await env.settleAll();
     store.goHome(); rt.flush(); timers.runAll(); rt.flush();

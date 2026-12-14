@@ -53,7 +53,12 @@
  * ---------------- 生成任务（一张盘同一时间只有一个；忙的时候返回 false，不发请求） ----------------
  *   ask(question, { scope, quote }?) → boolean   空问题 = 速览（没有用户气泡）。scope: true 带上当前页签的定位
  *                                    （ZWUI.scopeRequest），也可以直接给现成的 { contextBlock, focusLine }（带课提问，
- *                                    ZWUI.cast.castScope）；引用默认取 session.quote，按 v5 的格式拼进问题，发出后清掉
+ *                                    ZWUI.cast.castScope）；引用默认取 session.quote，按 v5 的格式拼进问题，发出后清掉。
+ *                                    没给 scope 时：问题里的时间词（ZWUI.askIntent）> 命盘页当前这一层（层标签没点掉）> 只用本命；
+ *                                    scope: false 和速览只用本命。带了层的用户消息记下 layer: { tab, label, when }
+ *                                    （spec 2026-12-14_assistant-chart-layer）
+ *   composerLayer() → { layer, muted, outOfRange }   输入区层标签：命盘页当前这一层（ZWUI.layerOf）和是不是点掉了
+ *   setLayerMute(on) → boolean   点掉 / 恢复当前这一层；换页签、换日期、换盘时自动恢复
  *   continueChat() / retryChat() / clearThread()（可撤销）/ startReport() / continueReport() / regenerateReport()
  *   newChat() → boolean          把当前对话存进历史、开一条空的（不删东西，所以不用撤销）；当前对话为空时 false
  *   openChat(id) → boolean       把一条历史取出来作为当前对话；原来的当前对话有消息就先存进历史
@@ -132,6 +137,13 @@ function chartContextText(chart, pos, core, engine) {
   try { return (engine || E).chartText(chart); } catch (e) { return ''; }
 }
 
+/* 今天的定位：按引擎的运限盘取农历年和虚岁（春节前还是上一个农历年）；排不出运限时退回 v5 的公历近似 */
+function interpretPositionToday(chart, input, nowMs) {
+  const h = chart ? ZWUI.horoscopeAt(chart, storeYmd(nowMs)) : null;
+  if (h && h.lunarDate) return { currentYear: +String(h.lunarDate).split('-')[0], currentAge: h.nominalAge };
+  return interpretPosition(chart, input, nowMs);
+}
+
 function scopeRequestFor(chart, tab, when) {
   if (!chart || tab === 'natal' || SCOPE_TABS.indexOf(tab) < 0 || !storeValidWhen(when)) return null;
   const h = ZWUI.horoscopeAt(chart, when);
@@ -143,10 +155,19 @@ function buildInterpretBody(state) {
   const chart = s.chart || null;
   const input = readingInput(s.input || {});
   const nowMs = typeof s.now === 'function' ? s.now() : (typeof s.now === 'number' ? s.now : Date.now());
-  const pos = interpretPosition(chart, input, nowMs);
+  /* 带哪一层（spec 2026-12-14_assistant-chart-layer）：scope 是现成的定位对象（起课）就照用、不加清单；
+     layer 是 ZWUI.layerOf 的结果；scope: true 按 tab / when 现算一层（时间卡的按钮，旧调用）。
+     定位按这一层那一天的农历年和虚岁算，没有层就按今天。问答（不是报告）末尾列出本轮带上的盘。 */
+  const scopeObj = s.scope && typeof s.scope === 'object' ? s.scope : null;
+  let layer = s.layer && !s.layer.outOfRange && s.layer.when ? s.layer : null;
+  if (!layer && !scopeObj && s.scope === true && chart) {
+    const lo = ZWUI.layerOf(chart, s.tab, s.when, storeYmd(nowMs));
+    layer = lo && !lo.outOfRange ? lo : null;
+  }
+  const pos = layer ? { currentYear: layer.lunarYear, currentAge: layer.age } : interpretPositionToday(chart, input, nowMs);
   let chartText = chartContextText(chart, pos, s.core, s.engine);
   let question = String(s.question == null ? '' : s.question);
-  const req = s.scope && typeof s.scope === 'object' ? s.scope : (s.scope ? scopeRequestFor(chart, s.tab, s.when) : null);
+  const req = scopeObj || (layer ? scopeRequestFor(chart, layer.tab, layer.when) : null);
   let decadalFocus = null, yearlyFocus = null;
   if (req && req.meta) {
     if (Array.isArray(req.meta.decadalFocus)) decadalFocus = req.meta.decadalFocus.slice();
@@ -155,6 +176,9 @@ function buildInterpretBody(state) {
   if (req && req.contextBlock) {
     chartText += '\n\n' + req.contextBlock;
     question = req.focusLine + (question ? '\n' + question : '');
+  }
+  if (chart && !scopeObj && s.mode !== 'report') {
+    chartText += '\n\n' + ZWUI.layerInventory(chart, layer, { lunarYear: pos.currentYear, age: pos.currentAge });
   }
   const body = {
     chartText: chartText,
@@ -215,7 +239,9 @@ function createStore(deps) {
     session: {
       view: 'home', chartId: null, tab: 'natal', stage: 'board', when: todayOf(), sel: 0, pat: 0, pane: 'scope',
       panelOpen: false, focusId: startupFocus(), introPlayed: false, onboarding: null, quote: null, toast: null,
-      drafts: {}, readPos: {}, lastModel: null, asHistory: false
+      drafts: {}, readPos: {}, lastModel: null, asHistory: false,
+      /* 输入区层标签点了 ✕ 的那一层（layerOf 的 key）；换页签、换日期、换盘就清掉（spec 2026-12-14_assistant-chart-layer） */
+      layerMute: null
     },
     readings: {},
     jobs: {}
@@ -548,6 +574,7 @@ function createStore(deps) {
       onboarding: entry.sample ? cur.onboarding : null,
       /* 历史对话列表是上一张盘的，收起来 */
       asHistory: false,
+      layerMute: null,
       /* 换盘时带动作的提示（撤销、查看）作废，和 v5 一样 */
       toast: cur.toast && cur.toast.action ? null : cur.toast
     };
@@ -574,6 +601,7 @@ function createStore(deps) {
     if (cur.tab !== tab) {
       patch.tab = tab;
       patch.pane = 'scope';
+      patch.layerMute = null;
       if (tab !== 'natal') {
         const entry = currentEntry();
         const h = entry ? horoscopeFor(entry, cur.when) : null;
@@ -598,7 +626,7 @@ function createStore(deps) {
       return false;
     }
     const h = horoscopeFor(entry, next);
-    return patchSessionRaw({ when: next, sel: h && h[cur.tab] ? h[cur.tab].index : cur.sel });
+    return patchSessionRaw({ when: next, sel: h && h[cur.tab] ? h[cur.tab].index : cur.sel, layerMute: null });
   }
   function backToNow() {
     const cur = state.session;
@@ -607,7 +635,7 @@ function createStore(deps) {
     if (!chart) return false;
     const today = todayOf();
     const h = horoscopeFor(entry, today);
-    const patch = { when: today };
+    const patch = { when: today, layerMute: null };
     if (cur.tab !== 'natal' && h && h[cur.tab]) patch.sel = h[cur.tab].index;
     return patchSessionRaw(patch);
   }
@@ -623,6 +651,7 @@ function createStore(deps) {
     const h = horoscopeFor(entry, w);
     if (!h || !h[nextTab]) return false;
     const patch = { when: w, sel: h[nextTab].index };
+    if (!same || cur.tab !== nextTab) patch.layerMute = null;
     if (cur.tab !== nextTab) { patch.tab = nextTab; patch.pane = 'scope'; }
     if (cur.stage !== 'board') patch.stage = 'board';
     return patchSessionRaw(patch);
@@ -678,11 +707,14 @@ function createStore(deps) {
     const baseThread = o.baseThread || r.thread;
     const lastMsg = baseThread[baseThread.length - 1];
     const contBase = o.cont && lastMsg && lastMsg.role === 'assistant' ? String(lastMsg.content || '') : '';
-    const thread = baseThread.concat(o.shown && !o.cont ? [{ role: 'user', content: o.shown }] : []);
-    if (!o.cont) lastAsk[key] = { baseLen: baseThread.length, shown: o.shown, question: o.question, scope: o.scope || null };
+    /* 带了层的提问，气泡记下这一层（绝对叫法和那一天），回看、重试都用它（spec 2026-12-14_assistant-chart-layer） */
+    const userMsg = { role: 'user', content: o.shown };
+    if (o.layer) userMsg.layer = { tab: o.layer.tab, label: o.layer.labelAbs, when: { y: o.layer.when.y, m: o.layer.when.m, d: o.layer.when.d } };
+    const thread = baseThread.concat(o.shown && !o.cont ? [userMsg] : []);
+    if (!o.cont) lastAsk[key] = { baseLen: baseThread.length, shown: o.shown, question: o.question, scope: o.scope || null, layer: o.layer || null };
     const body = buildInterpretBody({
       chart: chart, input: entry.input, now: now(), core: core, engine: engine,
-      mode: 'brief', question: o.question, history: baseThread, scope: o.scope || null, model: state.prefs.model
+      mode: 'brief', question: o.question, history: baseThread, scope: o.scope || null, layer: o.layer || null, model: state.prefs.model
     });
     const job = { kind: 'chat', entry: entry, handle: null, userStop: false, unload: false };
     running[key] = job;
@@ -726,19 +758,67 @@ function createStore(deps) {
     const shown = q && (q.label || q.text)
       ? '【引用：' + String(q.label || '') + '】\n' + String(q.text || '') + '\n\n' + (typed || t('quoteAskDefault'))
       : typed;
-    /* scope：true = 按当前页签现算定位；也可以直接给一份现成的 { contextBlock, focusLine }（带课提问，见 28-cast 的 castScope） */
-    const scope = o.scope && typeof o.scope === 'object' ? o.scope
-      : (o.scope ? scopeRequestFor(chartOf(entry), state.session.tab, state.session.when) : null);
-    const ok = runChat(entry, { question: shown, shown: shown, scope: scope });
+    /* 带哪一层（spec 2026-12-14_assistant-chart-layer），从高到低：
+       现成的定位对象（起课，见 28-cast 的 castScope）> scope: true（时间卡的按钮：命盘页这一层）> 问题里的时间词
+       （只看命主打的字）> 命盘页当前这一层（层标签没被点掉）> 只用本命。scope: false 和速览（空问题、没有引用）只用本命。 */
+    const chart = chartOf(entry);
+    const today = todayOf();
+    let scope = null, layer = null;
+    if (o.scope && typeof o.scope === 'object') {
+      scope = o.scope;
+    } else if (o.scope !== false && (o.scope === true || typed || (q && (q.label || q.text)))) {
+      let lay = null;
+      if (o.scope === true) {
+        lay = ZWUI.layerOf(chart, state.session.tab, state.session.when, today);
+      } else {
+        const it = ZWUI.askIntent(typed, chart, today);
+        if (it) lay = ZWUI.layerOf(chart, it.tab, it.when, today);
+        if (!lay || lay.outOfRange) {
+          const cl = composerLayer();
+          lay = cl.layer && !cl.muted ? cl.layer : null;
+        }
+      }
+      if (lay && !lay.outOfRange) layer = lay;
+    }
+    const ok = runChat(entry, { question: shown, shown: shown, scope: scope, layer: layer });
     if (ok && state.session.quote) patchSessionRaw({ quote: null });
     return ok;
+  }
+  /* 输入区的层标签：命盘页当前这一层（本命页签、不在命盘页时没有）。{ layer, muted, outOfRange }，
+     layer 是 ZWUI.layerOf 的结果（排不出运限时为 null、outOfRange 为真）。按盘、页签、日期、今天缓存，免得每次渲染都重排运限 */
+  let layerMemo = { k: null, v: null };
+  function composerLayer() {
+    const entry = currentEntry();
+    const chart = entry ? chartOf(entry) : null;
+    const s = state.session;
+    if (!chart || s.view !== 'chart' || s.tab === 'natal' || !storeValidWhen(s.when)) return { layer: null, muted: false, outOfRange: false };
+    const today = todayOf();
+    const k = keyOf(entry) + '|' + s.tab + '|' + s.when.y + '-' + s.when.m + '-' + s.when.d + '|' + today.y + '-' + today.m + '-' + today.d;
+    if (layerMemo.k !== k) layerMemo = { k: k, v: ZWUI.layerOf(chart, s.tab, s.when, today) };
+    const v = layerMemo.v;
+    if (!v || v.outOfRange) return { layer: null, muted: false, outOfRange: !!v };
+    return { layer: v, muted: s.layerMute === v.key, outOfRange: false };
+  }
+  /* 点 ✕ = 这一层这段时间只用本命；再点恢复。换页签、换日期、换盘时 layerMute 清掉，所以「点掉」不会跟着走 */
+  function setLayerMute(on) {
+    const cl = composerLayer();
+    if (!cl.layer) return false;
+    const next = on ? cl.layer.key : null;
+    if (state.session.layerMute === next) return false;
+    return patchSessionRaw({ layerMute: next });
+  }
+  /* 对话记录里的层（{ tab, label, when }）→ 现算一次 layerOf；排不出来就当没有 */
+  function layerOfRecord(entry, rec) {
+    if (!rec || !rec.when || !storeValidWhen(rec.when)) return null;
+    const lo = ZWUI.layerOf(chartOf(entry), rec.tab, rec.when, todayOf());
+    return lo && !lo.outOfRange ? lo : null;
   }
   function continueChat() {
     const entry = currentEntry();
     const key = keyOf(entry);
     if (!entry || running[key]) return false;
     const la = lastAsk[key];
-    return runChat(entry, { question: t('aiContinuePrompt'), shown: '', cont: true, scope: la ? la.scope : null });
+    return runChat(entry, { question: t('aiContinuePrompt'), shown: '', cont: true, scope: la ? la.scope : null, layer: la ? la.layer : null });
   }
   /* 重试：去掉失败的那一轮（最后一次提问和它后面的半截回答），用同一个问题再问一次（v5 retryChat）。
      记得这一轮是怎么问的（含时间卡定位、速览）就原样重发；记不得（比如重开过面板）按 v5 找最后一条用户提问。 */
@@ -754,12 +834,12 @@ function createStore(deps) {
       const tail = la.shown ? rest.slice(1) : rest;
       const matches = (!la.shown || (head && head.role === 'user' && head.content === la.shown)) &&
         tail.every(function (m) { return m.role === 'assistant'; });
-      if (matches) return runChat(entry, { question: la.question, shown: la.shown, scope: la.scope, baseThread: thread.slice(0, la.baseLen) });
+      if (matches) return runChat(entry, { question: la.question, shown: la.shown, scope: la.scope, layer: la.layer, baseThread: thread.slice(0, la.baseLen) });
     }
     let idx = -1;
     for (let i = thread.length - 1; i >= 0; i--) { if (thread[i].role === 'user') { idx = i; break; } }
     if (idx < 0) return runChat(entry, { question: '', shown: '', baseThread: [] });
-    return runChat(entry, { question: thread[idx].content, shown: thread[idx].content, baseThread: thread.slice(0, idx) });
+    return runChat(entry, { question: thread[idx].content, shown: thread[idx].content, layer: layerOfRecord(entry, thread[idx].layer), baseThread: thread.slice(0, idx) });
   }
   function clearThread() {
     const entry = currentEntry();
@@ -1070,6 +1150,8 @@ function createStore(deps) {
     showToast: function (text, opts) { return showToastRaw(text, opts); },
     dismissToast: dismissToast,
     ask: ask,
+    composerLayer: composerLayer,
+    setLayerMute: setLayerMute,
     continueChat: continueChat,
     retryChat: retryChat,
     clearThread: clearThread,

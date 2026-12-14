@@ -499,16 +499,21 @@ export default async function assistantChecks(t) {
     store.ask('今天怎么样', { scope: true });
     await step();
     const p = last();
+    /* 2026-12-14 起问答的命盘文本末尾都有【本轮带上的盘】（spec 2026-12-14_assistant-chart-layer），比较它前面的全文 */
+    const natalBase = natalText.slice(0, natalText.indexOf('\n\n【本轮带上的盘】'));
     ok('时间卡提问（流日）：问题前面加了聚焦说明，命盘文字后面拼了定位',
-      p.body.question !== '今天怎么样' && p.body.question.endsWith('\n今天怎么样') && p.body.chartText.length > natalText.length && p.body.chartText.startsWith(natalText));
+      natalBase.length > 0 && p.body.question !== '今天怎么样' && p.body.question.endsWith('\n今天怎么样') &&
+      p.body.chartText.startsWith(natalBase + '\n\n【当前定位 · 流月】') && p.body.chartText.includes('\n\n【当前定位 · 流日】'));
     eq('气泡只显示看得见的那句', meTexts().slice(-1), ['今天怎么样']);
     await finish(p);
     typeDraft('流日怎么看');
     rt.key(ta(), 'Enter');
     await step();
     const p2 = last();
-    eq('停在流日页签时自己打的问题：不带定位（问题原样、命盘文字不拼、meta 没有焦点）',
-      [p2.body.question, p2.body.chartText === natalText, p2.body.meta.decadalFocus, p2.body.meta.yearlyFocus], ['流日怎么看', true, null, null]);
+    /* 2026-12-14 起打字提问也带上命盘页这一层（spec 2026-12-14_assistant-chart-layer）；以前是不带 */
+    eq('停在流日页签时自己打的问题：自动带上流日（聚焦在前、命盘文字拼了流月和流日、meta 没有大限流年焦点）',
+      [p2.body.question.startsWith('【本轮聚焦】') && p2.body.question.endsWith('\n流日怎么看'), p2.body.chartText.includes('\n\n【当前定位 · 流日】'), p2.body.meta.decadalFocus, p2.body.meta.yearlyFocus],
+      [true, true, null, null]);
     await finish(p2);
     store.setTab('yearly');
     rt.flush();
