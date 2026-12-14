@@ -11,11 +11,12 @@
  *   4. verify/verify-tools.mjs  真实 dsh-tools 契约校验（25 项）
  *   5. verify/diff-runner.mjs   与独立版 run-paipan.js 逐字段差分（20 用例）
  *   6. verify/sse-hang.mjs      SSE 对无视 abort 的挂起流必须超时解锁（19 项）
- *   7. verify/pack.mjs          打包完整性（npm pack 必需文件）
- *   8. verify/ui-contract.mjs   界面约定体检（包装 scripts/audit-ui.mjs，约定在 docs/ui-contract/；体检只在这一组跑）
- *   9. verify/ui-v6.mjs         v6 界面：在内存里拼出 client（核对与 client.js 逐字节相同），跑 verify/ui-v6-*.mjs
+ *   7. verify/diag-log.mjs      诊断日志写到 ~/.dsh/logs/ziwei-workbench/、异步、不挡 Host（自己打开诊断，用临时目录）
+ *   8. verify/pack.mjs          打包完整性（npm pack 必需文件）
+ *   9. verify/ui-contract.mjs   界面约定体检（包装 scripts/audit-ui.mjs，约定在 docs/ui-contract/；体检只在这一组跑）
+ *  10. verify/ui-v6.mjs         v6 界面：在内存里拼出 client（核对与 client.js 逐字节相同），跑 verify/ui-v6-*.mjs
  */
-/* 自检不写 interpret-diag.log（那是给真实面板排障用的） */
+/* 自检不写诊断日志（那是给真实面板排障用的）；verify/diag-log.mjs 自己打开、写到临时目录 */
 process.env.ZIWEI_DIAG = '0';
 
 import { spawnSync } from 'node:child_process';
@@ -30,6 +31,7 @@ const STEPS = [
   ['真实 dsh-tools 契约', 'verify-tools.mjs'],
   ['与独立版 run-paipan.js 逐字段差分', 'diff-runner.mjs'],
   ['SSE 挂起 / 超时解锁', 'sse-hang.mjs'],
+  ['诊断日志：位置与异步写', 'diag-log.mjs'],
   ['打包完整性（npm pack 必需文件）', 'pack.mjs'],
   ['界面契约（ui-contract）', 'ui-contract.mjs'],
   ['v6 界面（ui-v6）', 'ui-v6.mjs']

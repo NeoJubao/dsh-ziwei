@@ -11,7 +11,9 @@
  * @deepseek-ai/* 包，因此一律通过 ctx.get(...) 取服务，并把随包分发的
  * engine-built.js / ziwei-core.js 在 node:vm 沙箱里求值取用。
  */
-import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
@@ -28,26 +30,49 @@ const PKG = (() => { try { return JSON.parse(readFileSync(join(HERE, 'package.js
 const VERSION = PKG.version || '0.0.0';
 const ENGINE_FILE = join(HERE, 'engine-built.js');
 const CORE_FILE = join(HERE, 'src', 'ziwei-core.js');
-const DIAG_FILE = join(HERE, 'host-diag.log');
-const INTERPRET_DIAG_FILE = join(HERE, 'interpret-diag.log');
-const INTERPRET_DIAG_MAX_BYTES = 512 * 1024;
+const DIAG_MAX_BYTES = 512 * 1024;
+
+/* ------------------------------------------------------------------ *
+ * 诊断日志（spec 2026-12-14_diag-log-off-main-thread）
+ * - 位置：~/.dsh/logs/ziwei-workbench/，不写插件目录。以 link: 装载时插件目录就是仓库；
+ *   仓库在 iCloud 同步的 ~/Documents 里会被「优化存储」换出，2026-12-14 真机上 Host 用
+ *   同步追加写被换出的 interpret-diag.log，停在同步 open() 上，整个 DSH Host 卡死。
+ *   ZIWEI_LOG_DIR 可以改位置（自检用临时目录）；ZIWEI_DIAG=0 全部关闭。
+ * - 写法：所有写入排成一条异步队列，不等结果、不抛错；磁盘再慢也不挡 Host 的事件循环。
+ *   每个文件超过 512KB 后下一次写入重写。
+ * ------------------------------------------------------------------ */
+export function diagLogDir() {
+  return process.env.ZIWEI_LOG_DIR || join(homedir(), '.dsh', 'logs', 'ziwei-workbench');
+}
+
+let diagQueue = Promise.resolve();
+function diagWrite(fileName, line) {
+  if (process.env.ZIWEI_DIAG === '0') return;
+  const row = `${new Date().toISOString()} pid=${process.pid} ${line}\n`;
+  const dir = diagLogDir();
+  const file = join(dir, fileName);
+  diagQueue = diagQueue.then(async () => {
+    await mkdir(dir, { recursive: true });
+    let size = 0;
+    try { size = (await stat(file)).size; } catch (e) { size = 0; }
+    if (size > DIAG_MAX_BYTES) await writeFile(file, row);
+    else await appendFile(file, row);
+  }).catch((e) => {
+    try { console.warn(`ziwei-workbench: diag write failed (${fileName}):`, String((e && e.message) || e)); } catch (e2) { /* ignore */ }
+  });
+}
+
+/** 等已排队的诊断写入都落盘（只给自检用；Host 里没有人 await 它）。 */
+export function flushDiagLogs() {
+  return diagQueue;
+}
 
 /**
  * 面板解读的定点诊断：每次请求写一行（模型、档位、输出预算、结束原因、
- * 用时、token 用量）。「输出一半就中断」最需要的正是这组现场数据；
- * 写日志失败不影响主流程。测试用 ZIWEI_DIAG=0 关掉，免得污染包目录。
+ * 用时、token 用量）。「输出一半就中断」最需要的正是这组现场数据。
  */
 function diagInterpret(line) {
-  if (process.env.ZIWEI_DIAG === '0') return;
-  try {
-    const row = `${new Date().toISOString()} pid=${process.pid} ${line}\n`;
-    let size = 0;
-    try { size = statSync(INTERPRET_DIAG_FILE).size; } catch (e) { size = 0; }
-    if (size > INTERPRET_DIAG_MAX_BYTES) writeFileSync(INTERPRET_DIAG_FILE, row);
-    else appendFileSync(INTERPRET_DIAG_FILE, row);
-  } catch (e) {
-    try { console.warn('ziwei-workbench: interpret diag write failed:', String((e && e.message) || e)); } catch (e2) { /* ignore */ }
-  }
+  diagWrite('interpret-diag.log', line);
 }
 
 /* ------------------------------------------------------------------ *
@@ -609,14 +634,11 @@ export function apply(ctx) {
 }
 
 /* ------------------------------------------------------------------ *
- * 诊断落盘（临时，用于定位"插件在真实 Desktop profile 里没生效"）
- * 设 ZIWEI_DIAG=0 可关闭。
+ * 装载诊断（定位「插件在真实 Desktop profile 里没生效」）：写 host-diag.log，
+ * 位置和写法见上面的 diagWrite。
  * ------------------------------------------------------------------ */
 function diag(line) {
-  try {
-    if (process.env.ZIWEI_DIAG === '0') return;
-    writeFileSync(DIAG_FILE, `${new Date().toISOString()} pid=${process.pid} ${line}\n`, { flag: 'a' });
-  } catch (e) { /* 诊断本身不能影响插件 */ }
+  diagWrite('host-diag.log', line);
 }
 
 /* ------------------------------------------------------------------ *
