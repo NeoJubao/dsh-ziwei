@@ -216,7 +216,9 @@ node build.mjs
 - **带哪一层**：现成的定位对象（起课）> `scope: true`（时间卡的按钮）> 问题里的时间词（`ZWUI.askIntent`）>
   命盘页当前这一层（输入区层标签没被点掉）> 只用本命。速览和报告只用本命。
 - **定位**：`fullChartText` 的「当前定位」按这一层那一天的农历年和虚岁算（`ZWUI.layerOf`）；只用本命时按今天，也用农历年。
-  引擎的 `yearlyForYear` 收的是农历年，旧做法用公历年近似，元旦到春节差一年。
+  引擎的 `yearlyForYear` 收的是农历年，旧做法用公历年近似，元旦到春节差一年。DSH 会话里的 `ziwei_paipan` 用同一口径
+  （`index.js` 的 `sessionPosition`，spec `2026-12-14_session-tool-lunar-year`）；两边都传 `yearBasis: 'lunar'`，
+  「当前定位」那句写「按农历年，正月初一换年」。`ZWCore.buildRequest` 自己拼定位时不传，仍是公历近似（fixture 锁定）。
 - **拼在末尾**：大限、流年走 `meta.decadalFocus` / `yearlyFocus`；流月拼一段【当前定位 · 流月】；流日先拼它所在的流月、再拼流日；
   问答最后附一段【本轮带上的盘】（`ZWUI.layerInventory`），写明带了哪些层、没带哪些层、问到没带的怎么说。
   系统提示词不动（`verify/fixtures/build-request-corrected.json` 逐字锁定）。
