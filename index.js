@@ -107,7 +107,8 @@ function chartSummaryText(chart, extra) {
 
 /* ------------------------------------------------------------------ *
  * 路由守卫 (A3): 方法白名单 + 来源/鉴权 + JSON Content-Type
- * 用法: guard(req, res, { methods: ['POST'], json: true })；返回 false 表示已响应。
+ * 用法: guard(req, res, { methods: ['POST'], json: true, peer })；返回 false 表示已响应。
+ * peer 是 DSH 0.3 起 webServer 传给 handler 的第三个参数（0.2 没有）。
  * ------------------------------------------------------------------ */
 function sendJson(res, status, payload, extraHeaders) {
   try {
@@ -131,6 +132,7 @@ const LOOPBACK_HOSTNAMES = ['127.0.0.1', 'localhost', '::1'];
 
 function makeGuard(ctx) {
   let fallbackWarned = false;
+  let admitWarned = false;
   return function guard(req, res, opts) {
     const options = opts || {};
     const methods = Array.isArray(options.methods) && options.methods.length ? options.methods : ['GET'];
@@ -142,19 +144,28 @@ function makeGuard(ctx) {
       return false;
     }
 
-    /* 2) 鉴权 / 来源 / 主体。
-     *    官方契约（dsh-client-connection）：
-     *    - requestRejection(req) 是「给另一条 Web 路由复用 Connection 的 Host/Origin 校验与浏览器认证」的公开入口；
-     *    - admit(req) 返回凭据的 Peer；/api 精确 Fetch 路由只允许 owner Peer，本插件路由同样只服务本机 owner，
-     *      避免 remote-access / 非 owner Peer 借道消耗 LLM 或让 Host 建会话。
-     *    没有 connection 服务（非 Web 组合）时退到 loopback fallback fence。 */
-    let connection = null;
-    try { connection = ctx.get('connection'); } catch (e) { connection = null; }
+    /* 2) 鉴权 / 来源 / 主体。本插件路由只服务本机 owner（与 /api 精确 Fetch 路由同口径），
+     *    避免 remote-access / 非 owner Peer 借道消耗 LLM 或让 Host 建会话。
+     *    - DSH 0.3 起：webServer 按路由 auth（默认 required）先做 Host/Origin 与凭据准入，
+     *      再把选定的 Peer 作为 handler 第三个参数传进来（options.peer）。官方口径是
+     *      「网络 handler 使用 WebServer 选定的 Peer，不重复准入」：在插件 Context 里再调
+     *      connection.admit 会抛「cannot get property "connection.authentication" without inject」。
+     *      所以有 Peer 时只核对 owner。
+     *    - DSH 0.2：handler 只拿到 (req, res)。requestRejection(req) 复用 Connection 的 Host/Origin
+     *      校验与浏览器认证，admit(req) 返回凭据的 Peer。
+     *    - 没有 connection 服务（非 Web 组合）时退到 loopback fallback fence。 */
     const headers = (req && req.headers) || {};
     const reject = (code, reason) => {
       sendJson(res, code, { ok: false, reason });
       return false;
     };
+    const peer = options.peer;
+    if (peer && typeof peer === 'object') {
+      if (!peer.principal || peer.principal.kind !== 'owner') return reject(403, '仅允许本机所有者会话调用');
+      return checkJson();
+    }
+    let connection = null;
+    try { connection = ctx.get('connection'); } catch (e) { connection = null; }
     if (connection && (typeof connection.requestRejection === 'function' || typeof connection.admit === 'function')) {
       /* 2.1 先跑官方 Web 路由准入（Host/Origin + 浏览器认证） */
       if (typeof connection.requestRejection === 'function') {
@@ -168,7 +179,19 @@ function makeGuard(ctx) {
       /* 2.2 再核对 Peer 主体：只接受 owner（与 /api 精确 Fetch 路由同口径） */
       if (typeof connection.admit === 'function') {
         let admission = null;
-        try { admission = connection.admit(req); } catch (e) { admission = { rejection: 403 }; }
+        try { admission = connection.admit(req); } catch (e) {
+          admission = { rejection: 403 };
+          /* 拒绝口径不变；把原因记下来，免得以后又只看到「来源不可信」 */
+          const msg = 'ziwei-workbench: connection.admit 抛异常，按 403 拒绝：' + String((e && e.message) || e);
+          diag('guard: ' + msg);
+          if (!admitWarned) {
+            admitWarned = true;
+            try {
+              if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn(msg);
+              else console.warn(msg);
+            } catch (e2) { /* ignore */ }
+          }
+        }
         if (!admission || typeof admission !== 'object' || 'rejection' in admission) {
           const code = admission && admission.rejection === 401 ? 401 : 403;
           return reject(code, code === 401 ? '未授权：需要浏览器会话' : '来源不可信');
@@ -210,15 +233,19 @@ function makeGuard(ctx) {
       }
     }
 
+    return checkJson();
+
     /* 3) 写接口必须是 JSON 请求 */
-    if (options.json && method === 'POST') {
-      const contentType = String(headers['content-type'] || '').toLowerCase();
-      if (!contentType.startsWith('application/json')) {
-        sendJson(res, 415, { ok: false, reason: 'Unsupported Media Type: Content-Type 必须为 application/json' });
-        return false;
+    function checkJson() {
+      if (options.json && method === 'POST') {
+        const contentType = String(headers['content-type'] || '').toLowerCase();
+        if (!contentType.startsWith('application/json')) {
+          sendJson(res, 415, { ok: false, reason: 'Unsupported Media Type: Content-Type 必须为 application/json' });
+          return false;
+        }
       }
+      return true;
     }
-    return true;
   };
 }
 
@@ -462,8 +489,8 @@ export function apply(ctx) {
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/interpret',
-      handler: (req, res) => {
-        if (!guard(req, res, { methods: ['POST'], json: true })) return;
+      handler: (req, res, peer) => {
+        if (!guard(req, res, { methods: ['POST'], json: true, peer })) return;
         return handleInterpret(routeCtx, core, req, res);
       }
     }));
@@ -472,8 +499,8 @@ export function apply(ctx) {
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/context',
-      handler: async (req, res) => {
-        if (!guard(req, res, { methods: ['POST'], json: true })) return;
+      handler: async (req, res, peer) => {
+        if (!guard(req, res, { methods: ['POST'], json: true, peer })) return;
         const json = (status, payload) => {
           try {
             res.statusCode = status;
@@ -497,8 +524,8 @@ export function apply(ctx) {
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/version',
-      handler: async (req, res) => {
-        if (!guard(req, res, { methods: ['GET'] })) return;
+      handler: async (req, res, peer) => {
+        if (!guard(req, res, { methods: ['GET'], peer })) return;
         const json = (status, payload) => {
           try {
             res.statusCode = status;
@@ -519,8 +546,8 @@ export function apply(ctx) {
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/models',
-      handler: async (req, res) => {
-        if (!guard(req, res, { methods: ['GET'] })) return;
+      handler: async (req, res, peer) => {
+        if (!guard(req, res, { methods: ['GET'], peer })) return;
         const json = (status, payload) => {
           try {
             res.statusCode = status;
@@ -540,8 +567,8 @@ export function apply(ctx) {
     disposers.push(ws.register({
       kind: 'exact',
       path: '/ziwei/workspace',
-      handler: (req, res) => {
-        if (!guard(req, res, { methods: ['GET'] })) return;
+      handler: (req, res, peer) => {
+        if (!guard(req, res, { methods: ['GET'], peer })) return;
         try {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');

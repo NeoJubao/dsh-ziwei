@@ -46,12 +46,13 @@ function makeReq({ method = 'POST', headers = {}, body = '{}', url = '/' } = {})
   }, 0);
   return req;
 }
-async function call(routes, path, options) {
+/* peer：DSH 0.3 起 webServer 准入后作为第三个参数传给 handler；0.2 不传（undefined） */
+async function call(routes, path, options, peer) {
   const route = routes.get(path);
   if (!route) throw new Error('路由未注册: ' + path);
   const req = makeReq(options);
   const res = makeRes();
-  await route.handler(req, res);
+  await route.handler(req, res, peer);
   await new Promise((r) => setTimeout(r, 30)); /* 等 body 事件与异步 handler 收尾 */
   return res;
 }
@@ -244,6 +245,60 @@ ok('非 loopback Host 读模型列表 → 403', r.statusCode === 403, `${r.statu
 
 const fallbackWarns = fbLogs.filter((l) => l.level === 'warn' && /connection/.test(l.msg));
 ok('fallback 警告只 warn 一次', fallbackWarns.length === 1, `warn=${fallbackWarns.length} ${JSON.stringify(fallbackWarns)}`);
+
+/* ================================================================== *
+ * 4. DSH 0.3：webServer 已准入，把 Peer 作为第三个参数传给 handler
+ *    0.3 删掉了 connection.requestRejection；在插件自己的 Context 里调
+ *    connection.admit 会抛「cannot get property "connection.authentication"
+ *    without inject」（2026-12-14 用 0.3.0-rc.1 真实包复现）。官方口径：
+ *    网络 handler 使用 WebServer 选定的 Peer，不重复准入。
+ *    spec：docs/specs/2026-12-14_dsh-03-route-peer.md
+ * ================================================================== */
+section('4. DSH 0.3：webServer 传入 Peer');
+const admitCalls = { count: 0 };
+const connection03 = {
+  admit() {
+    admitCalls.count++;
+    throw new Error('cannot get property "connection.authentication" without inject');
+  }
+};
+const { routes: routes03, llmCalls: llm03, logs: logs03 } = makeCtx({ connection: connection03 });
+const OWNER = { id: 'peer-owner', principal: { kind: 'owner' } };
+const VIEWER = { id: 'peer-viewer', principal: { kind: 'viewer' } };
+const JSON_POST = () => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+const PLAIN_GET = () => ({ method: 'GET', body: '' });
+const jsonOk = (res) => { try { return JSON.parse(res.body).ok === true; } catch (e) { return false; } };
+
+r = await call(routes03, '/ziwei/models', PLAIN_GET(), OWNER);
+ok('owner Peer GET /ziwei/models → 200', r.statusCode === 200 && jsonOk(r), `${r.statusCode} ${r.body}`);
+r = await call(routes03, '/ziwei/interpret', JSON_POST(), OWNER);
+ok('owner Peer POST /ziwei/interpret 进入 handler 且未触发 LLM（空盘 → 400）',
+  r.statusCode === 400 && /命盘内容为空/.test(r.body) && llm03.count === 0,
+  `${r.statusCode} ${r.body} llmCalls=${llm03.count}`);
+r = await call(routes03, '/ziwei/context', JSON_POST(), OWNER);
+ok('owner Peer POST /ziwei/context 进入 handler（空盘 → 400）', r.statusCode === 400 && /命盘内容为空/.test(r.body), `${r.statusCode} ${r.body}`);
+r = await call(routes03, '/ziwei/version', PLAIN_GET(), OWNER);
+ok('owner Peer GET /ziwei/version → 200', r.statusCode === 200 && jsonOk(r), `${r.statusCode} ${r.body}`);
+r = await call(routes03, '/ziwei/workspace', PLAIN_GET(), OWNER);
+ok('owner Peer GET /ziwei/workspace → 200', r.statusCode === 200 && jsonOk(r), `${r.statusCode} ${r.body}`);
+ok('带 Peer 时不再调用 connection.admit（不重复准入）', admitCalls.count === 0, `admit 调用 ${admitCalls.count} 次`);
+
+r = await call(routes03, '/ziwei/interpret', JSON_POST(), VIEWER);
+ok('非 owner Peer → 403「仅允许本机所有者会话调用」', r.statusCode === 403 && /所有者/.test(r.body), `${r.statusCode} ${r.body}`);
+r = await call(routes03, '/ziwei/models', PLAIN_GET(), { id: 'peer-without-principal' });
+ok('Peer 没有 principal → 403（按非 owner 拒绝）', r.statusCode === 403 && /所有者/.test(r.body), `${r.statusCode} ${r.body}`);
+
+r = await call(routes03, '/ziwei/interpret', PLAIN_GET(), OWNER);
+ok('owner Peer GET /ziwei/interpret → 405 且 Allow: POST', r.statusCode === 405 && r.headers.allow === 'POST', `${r.statusCode} allow=${r.headers.allow}`);
+r = await call(routes03, '/ziwei/context', { method: 'POST', headers: {}, body: '{}' }, OWNER);
+ok('owner Peer 非 JSON POST → 415', r.statusCode === 415, `${r.statusCode} ${r.body}`);
+
+/* 宿主没传 Peer、admit 又抛异常：照旧拒绝（403），但要把原因说出来 */
+r = await call(routes03, '/ziwei/models', PLAIN_GET());
+ok('无 Peer 且 admit 抛异常 → 403', r.statusCode === 403, `${r.statusCode} ${r.body}`);
+ok('admit 抛异常时 logger.warn 写明原因',
+  logs03.some((l) => l.level === 'warn' && /admit/.test(l.msg) && /without inject/.test(l.msg)),
+  JSON.stringify(logs03.filter((l) => l.level === 'warn')));
 
 console.log(`\n${'='.repeat(52)}`);
 console.log(`路由守卫自检: ${pass} 通过, ${fail} 失败`);
