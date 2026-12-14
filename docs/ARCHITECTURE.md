@@ -92,8 +92,14 @@
 鉴权/守卫（所有路由共用）：
 
 1. 方法白名单 + POST 的 `Content-Type: application/json` 校验；
-2. `connection.requestRejection(req)` 复用宿主的 Host/Origin 校验与浏览器认证；
-3. `connection.admit(req)` 返回 Peer，**只接受 `owner`**（与 `/api` 精确 Fetch 路由同口径），
+2. 来源检查和凭据验证分宿主版本：
+   - **DSH 0.3 起**：webServer 按路由的 `auth`（默认 `required`）先做 Host/Origin 校验和凭据验证，再把选中的 Peer
+     作为第三个参数传给 handler。守卫直接用这个 Peer，**不再重复准入**（官方口径；在插件 Context 里调
+     `connection.admit` 会因为没有 inject `connection.authentication` 而抛错）；
+   - **DSH 0.2**：handler 只拿到 `(req, res)`。`connection.requestRejection(req)` 复用宿主的 Host/Origin 校验与浏览器认证，
+     `connection.admit(req)` 返回 Peer；
+   - 没有 connection 服务时，退到 loopback 的 Host/Origin/`sec-fetch-site` 最小校验；
+3. Peer **只接受 `owner`**（与 `/api` 精确 Fetch 路由同口径），
    防止 remote-access / 非 owner Peer 借道消耗 LLM 或让 Host 建会话。
 
 ### 2.4 沙箱与资源清理
@@ -205,7 +211,7 @@ node build.mjs
 
 ```text
 面板 POST /ziwei/interpret
-  → guard（方法/JSON/requestRejection/owner-only）
+  → guard（方法/JSON/webServer 的 Peer 或 requestRejection/owner-only）
   → ZWCore.buildRequest（人设 + 命盘 + 模式 + 历史）
   → llm 服务流式生成
   → SSE: start → (thinking | delta)… → done
@@ -249,7 +255,7 @@ node build.mjs
 | --- | --- | --- |
 | 1 | `verify/verify.mjs` | 引擎契约、黄金用例、host 注册/路由、客户端 bundle 可求值、产物新鲜度（逐字节）、chrome 避让；夏令时在 `verify/engine-dst.mjs`（区间表和 Node 的 `Asia/Shanghai` 逐小时对账、对照用例、不开时逐字节不变），由它调用 |
 | 2 | `verify/exports.mjs` | 宿主导出契约（`name` / `inject` / `apply`）、路由依赖走 `ctx.inject` |
-| 3 | `verify/routes-auth.mjs` | 路由方法 / `requestRejection` / owner-only / JSON 守卫 |
+| 3 | `verify/routes-auth.mjs` | 路由方法 / webServer 传入的 Peer（0.3）或 `requestRejection`（0.2）/ owner-only / JSON 守卫 |
 | 4 | `verify/verify-tools.mjs` | 真实 `dsh-tools` 契约；无 DSH 环境时按退出码 3 显式跳过 |
 | 5 | `verify/diff-runner.mjs` | 20 用例逐字段差分：有来源产品 runner 用 runner，无则用 `verify/fixtures/paipan-reference.json` |
 | 6 | `verify/sse-hang.mjs` | SSE 超时解锁、max-tokens 不算 done、断连语义 |

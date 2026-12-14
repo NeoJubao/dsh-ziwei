@@ -240,7 +240,7 @@ node verify/pack.mjs
 | --- | --- | --- |
 | 1 | `verify/verify.mjs` | 引擎契约、黄金用例四断言、host 注册与执行、客户端 bundle 可求值、**构建产物新鲜度**（与 `build.mjs` 重拼结果逐字节一致）、面板默认口径、darwin chrome 避让与「返回会话」出口 |
 | 2 | `verify/exports.mjs` | 宿主入口导出契约（`name` / `inject` / `apply`）；确认 `webServer`/`llm` 走后 `ctx.inject` 而不是硬依赖 |
-| 3 | `verify/routes-auth.mjs` | 路由方法白名单、`requestRejection`、owner-only Peer、JSON Content-Type 守卫 |
+| 3 | `verify/routes-auth.mjs` | 路由方法白名单、webServer 传入的 Peer（DSH 0.3）或 `requestRejection` + `admit`（0.2）、owner-only Peer、JSON Content-Type 守卫 |
 | 4 | `verify/verify-tools.mjs` | 用**真实** `dsh-tools` 运行时校验 4 个工具真的注册、schema 合法、缺参拒绝 |
 | 5 | `verify/diff-runner.mjs` | 20 个用例逐字段差分。**两种模式**：有来源产品 runner 时用 runner；没有时用随仓库提交的 fixture（`verify/fixtures/paipan-reference.json`） |
 | 6 | `verify/sse-hang.mjs` | SSE 对无视 abort 的挂起流必须超时解锁、`max-tokens` 不得伪装成 `done`、断连语义 |
@@ -344,12 +344,18 @@ node verify/pack.mjs
     用户点开只想先看看盘，生成却已经跑起来（还消耗一次模型调用）。现在打开紫微师面板只把命盘
     带进空态，动手的是用户点的那颗按钮；凡是「点了就会花钱/等几十秒」的动作，都别挂在
     打开浮层、切换页签、启动自动打开这类入口上。
+11. **DSH 0.3 起，路由 handler 要用 webServer 传进来的 Peer，不能再调 `connection.admit`**（2026-12-14 修）：
+    0.3 的 webServer 会先按路由的 `auth`（默认 `required`）检查来源、验证凭据，再调用 `handler(req, res, peer)`；
+    `connection.requestRejection` 已经删掉。在插件自己的 Context 里调 `connection.admit(req)` 会抛
+    `cannot get property "connection.authentication" without inject`，旧守卫把它当成 403，于是桌面端一升级，
+    面板里每条消息都报「来源不可信」。现在的守卫是：收到 Peer 时只核对它是 owner；没有 Peer（0.2）时
+    还走原来的 `requestRejection` + `admit`。见 `docs/specs/2026-12-14_dsh-03-route-peer.md`。
 
 ### 目录结构
 
 ```text
 ziwei-workbench/
-├── index.js              Host 半：4 工具 + 系统提示词 + 4 条路由（requestRejection + owner-only）
+├── index.js              Host 半：4 工具 + 系统提示词 + 5 条路由（webServer 的 Peer 或 requestRejection + owner-only）
 ├── client.js             构建产物：懒加载内核包装 + 引擎 + 紫微师内核 + 3D 星图 + 面板 UI
 ├── engine-built.js       构建产物：仅排盘引擎（Node/host 沙箱与测试用）
 ├── build.mjs             构建脚本（注入 vendored 数据表、拼接 src/ui/ 与 3D 星图，生成上面两个产物）

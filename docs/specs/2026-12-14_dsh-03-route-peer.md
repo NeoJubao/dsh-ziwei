@@ -36,7 +36,7 @@
 - 如果 Peer 不是 owner，返回 403「仅允许本机所有者会话调用」。
 - 如果带着 owner Peer 但方法不对，返回 405 并带 `Allow` 头；如果是不带 JSON Content-Type 的 POST，返回 415。
 - 当 handler 没有收到 Peer 时（0.2 宿主），沿用原有的 `requestRejection` + `admit` 两步；没有 connection 时沿用原有的 fallback 检查。`verify/routes-auth.mjs` 第 2、3 节原样通过。
-- 如果 `connection.admit` 抛异常，仍然返回 403，同时在 `host-diag.log` 记一行异常信息。
+- 如果 `connection.admit` 抛异常，仍然返回 403；每次都在 `host-diag.log` 记一行异常信息，并通过 `ctx.logger.warn` 报一次（自检里诊断日志是关着的，断言的是 warn）。
 
 ## 4. 设计决定
 
