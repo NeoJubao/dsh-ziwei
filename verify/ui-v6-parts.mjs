@@ -194,6 +194,81 @@ export default async function partsChecks(t) {
     rt.unmount();
   })();
 
+  /* 侧栏行尾的报告进度（spec 2026-12-27_dsh-04-compat §3.3）：侧栏一直挂着，面板只在前台时挂着 */
+  section('v6 外壳：侧栏上的报告进度');
+  await (async () => {
+    const reg = env.host.trailing();
+    if (!reg) { ok('注册了行尾标记', false); return; }
+    const Mark = reg[1];
+    const side = (active, wide = true) => h('div', { className: 'side' }, h('p', null, h(Mark, { wide, active })), active ? h(env.Main) : null);
+    const mark = () => { const p = find(rt.tree(), (n) => n.type === 'p')[0]; const dot = find(p, (n) => attr(n, 'role') === 'img')[0]; return [text(p), dot ? attr(dot, 'aria-label') : null]; };
+    const call = () => pipe.calls[pipe.calls.length - 1];
+    const step = async () => { await settle(6); rt.flush(); };
+    store.openChart(entry.id);
+    rt.mount(side(false));
+    eq('没有报告任务：什么都不显示', mark(), ['', null]);
+    store.ask('你好');
+    await step();
+    eq('普通提问在答：不显示', mark(), ['', null]);
+    call().send('done', { text: '好' }).end();
+    await step();
+
+    store.startReport();
+    await step();
+    eq('报告在写：写报告中', mark(), ['写报告中', null]);
+    const n0 = rt.count(Mark.name);
+    for (let i = 0; i < 40; i++) call().send('delta', { text: '文' });
+    await step();
+    eq('流式 40 次增量：标记不重渲染', rt.count(Mark.name) - n0, 0);
+    call().send('done', { text: '文'.repeat(40) }).end();
+    await step();
+    eq('写完、面板不在前台：报告好了', mark(), ['报告好了', null]);
+    rt.mount(side(false, false));
+    eq('侧栏收起：只有一个小点，读屏文字相同', mark(), ['', '报告好了']);
+    rt.mount(side(true));
+    rt.flush();
+    eq('打开面板：标记清掉', [mark(), store.getState().session.reportMark], [['', null], null]);
+    rt.mount(side(false));
+    eq('再离开：不再出现', mark(), ['', null]);
+
+    store.startReport();
+    await step();
+    call().send('delta', { text: '半篇' }).end();
+    await step();
+    eq('写到一半断了：报告中断', mark(), ['报告中断', null]);
+    rt.mount(side(true));
+    rt.flush();
+    store.startReport();
+    await step();
+    eq('面板在前台时正在写：照样显示', mark(), ['写报告中', null]);
+    call().send('delta', { text: '全文' }).send('done', { text: '全文' }).end();
+    await step();
+    eq('面板在前台时写完：不留标记', [mark(), store.getState().session.reportMark], [['', null], null]);
+    rt.unmount();
+    store.dismissToast();
+  })();
+  await (async () => {
+    /* 插件刚装载、还没打开过面板：标记先渲染，不能由它建 store（建的时候要读本机记录） */
+    const { loadBundle, makeCtx, makeRuntime, memoryStorage } = await import('./client-harness.mjs');
+    const rt2 = makeRuntime();
+    const b = loadBundle(t.client, { globals: { AbortController } });
+    Object.assign(b.React, rt2.React);
+    const host = makeCtx({});
+    b.materialize().apply(host.ctx);
+    const reg = host.trailing();
+    if (!reg) { ok('注册了行尾标记', false); return; }
+    rt2.mount(b.React.createElement(reg[1], { wide: true, active: false }));
+    eq('标记先于面板渲染：不创建默认 store', [b.win.ZWStore.hasDefaultStore(), text(rt2.tree())], [false, '']);
+    const st = b.win.ZWStore.getStore({ storage: memoryStorage(), now: () => NOW });
+    st.patchSession({ reportMark: 'done' });
+    rt2.flush();
+    eq('store 建好之后标记跟得上', text(rt2.tree()), '报告好了');
+    rt2.unmount();
+    st.patchSession({ reportMark: 'error' });
+    rt2.flush();
+    eq('标记卸载之后不再更新', text(rt2.tree()), '');
+  })();
+
   safe('进入命盘的一次性入场类', () => {
     timers.pending.clear();
     store.goHome();

@@ -11,5 +11,8 @@
   "headCopyChart": ["复制命盘文字", "Copy chart text"],
   "headShowAdj": ["显示杂曜", "Show minor stars"],
   "headEditBirth": ["改生辰", "Edit birth details"],
-  "headCopiedChart": ["命盘已复制", "Chart copied"]
+  "headCopiedChart": ["命盘已复制", "Chart copied"],
+  "sideWriting": ["写报告中", "Writing report"],
+  "sideReady": ["报告好了", "Report ready"],
+  "sideBroken": ["报告中断", "Report stopped"]
 }

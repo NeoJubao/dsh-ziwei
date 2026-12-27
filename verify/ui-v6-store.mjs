@@ -949,6 +949,111 @@ export default async function store(t) {
       ['error', 'XY', { kind: 'stopped', canContinue: true }]);
   }
 
+  /* 侧栏行尾用的标记（spec 2026-12-27_dsh-04-compat §3.3）：写完 / 中断后留着，由面板清掉 */
+  section('v6 store：报告写完的标记（reportMark）');
+  {
+    const { st, fetch, storage } = mk();
+    const mark = () => st.getState().session.reportMark;
+    const a = st.addChart(GOLDEN, '甲');
+    const b = st.addChart(GOLDEN_F, '乙');
+    st.openChart(a.id);
+    eq('初始没有标记', mark(), null);
+    st.ask('你好');
+    await settle();
+    last(fetch).send('done', { text: '好' });
+    await settle();
+    eq('普通提问答完：不留标记', mark(), null);
+    st.startReport();
+    await settle();
+    last(fetch).send('delta', { text: '## 一' }).send('done', { text: '## 一' });
+    await settle();
+    eq('报告写完：done', mark(), 'done');
+    eq('标记只在内存里，不进本机记录', JSON.stringify([...Object.values(readMap(storage))]).includes('reportMark'), false);
+    st.patchSession({ reportMark: null });
+    eq('面板清掉之后是 null', mark(), null);
+
+    st.startReport();
+    await settle();
+    last(fetch).send('error', { reason: '模型出错', kind: 'error' });
+    await settle();
+    eq('重写失败、恢复了旧报告：仍然是 error', [mark(), st.reading().report.status], ['error', 'done']);
+    st.startReport();
+    await settle();
+    eq('再开始写：上一次的标记清掉', mark(), null);
+    last(fetch).send('delta', { text: '半篇' }).end();
+    await settle();
+    eq('写到一半断了：error', [mark(), st.reading().report.status], ['error', 'error']);
+    st.continueReport();
+    await settle();
+    eq('接着写：标记清掉', mark(), null);
+    last(fetch).send('delta', { text: '再来' });
+    await settle();
+    st.stop();
+    await settle();
+    eq('用户自己停的：不留标记', [mark(), st.job()], [null, null]);
+
+    /* 停在一个字都没写出来的重写上：恢复旧报告，也不算中断 */
+    st.startReport();
+    await settle();
+    st.stop();
+    await settle();
+    eq('重写还没出字就自己停了：不留标记', [mark(), st.job()], [null, null]);
+
+    /* 两张盘先后写：先写完的留下 done，后一份开始不影响"还有一份在写"的判断（看 jobs） */
+    st.startReport();
+    await settle();
+    const first = last(fetch);
+    st.openChart(b.id);
+    st.startReport();
+    await settle();
+    first.send('delta', { text: '甲报告' }).send('done', { text: '甲报告' });
+    await settle();
+    eq('甲写完、乙还在写：标记是 done，jobs 里还有一份报告', [mark(), Object.values(st.getState().jobs).map((j) => j.kind)], ['done', ['report']]);
+    st.abortAll();
+    await settle();
+    eq('插件被卸载而中断：不改标记', mark(), 'done');
+  }
+
+  /* 侧栏标记在面板之外一直挂着：它的订阅不能算"面板在前台"，否则提示会在没人看见时就消失 */
+  {
+    const { st, fetch, timers } = mk({ mounted: false });
+    let seen = 0;
+    const off = st.watch(() => { seen++; });
+    const a = st.addChart(GOLDEN, '甲');
+    st.openChart(a.id);
+    st.startReport();
+    await settle();
+    last(fetch).send('done', { text: '写完了' });
+    await settle();
+    ok('watch：变化时会被调用', seen > 0);
+    eq('只有 watch、面板不在：提示留着，不开始计时', [st.getState().session.toast && st.getState().session.toast.text, timers.pending.size], [ZH.reportReadyToast, 0]);
+    st.subscribe(() => {});
+    eq('面板回来才开始计时', timers.delays(), [8000]);
+    off();
+    const n = seen;
+    st.setPane('detail');
+    eq('退订之后不再调用', seen, n);
+  }
+
+  section('v6 store：默认 store 建好时的通知（onDefaultStore）');
+  {
+    const own = loadBundle(t.client, { globals: { AbortController } });
+    const plugin = own.materialize();
+    plugin.apply(makeCtx({}).ctx);
+    const Z2 = own.win.ZWStore;
+    const got = [];
+    const off = Z2.onDefaultStore(() => { got.push('退订的'); });
+    Z2.onDefaultStore((x) => { got.push(x === Z2.getStore() ? '同一个' : '不是'); });
+    off();
+    eq('登记不会创建 store', [Z2.hasDefaultStore(), got], [false, []]);
+    Z2.getStore({ storage: memoryStorage(), now: () => NOW });
+    eq('第一次创建时通知一次，退订的不通知', got, ['同一个']);
+    Z2.getStore();
+    eq('之后再取不重复通知', got, ['同一个']);
+    Z2.onDefaultStore(() => { got.push('晚到'); });
+    eq('已经有 store 时登记：立刻通知', got, ['同一个', '晚到']);
+  }
+
   section('v6 store：卸载安全（没有订阅者）');
   {
     const storage = memoryStorage();

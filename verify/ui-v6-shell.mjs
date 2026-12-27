@@ -120,6 +120,20 @@ export default async function shell(t) {
     !!panelReg && panelReg[0].id === 'ziwei' && typeof panelReg[0].label === 'function' && typeof panelReg[1] === 'function' &&
     safe(() => panelReg[0].label()) === '紫微斗数',
     panelReg && safe(() => panelReg[0].label()));
+  /* 宿主给图标的 props 是 { size, active }（0.4 的导航行是 16）；写死 18 会让文字比别的行右偏 2px */
+  const iconSize = (props) => { const el = safe(() => panelReg[1](props)); return el && el.props ? [el.props.width, el.props.height] : null; };
+  ok('侧栏图标按宿主给的 size 画；没给时是 18', JSON.stringify([iconSize({ size: 16, active: false }), iconSize({}), iconSize(undefined)]) === '[[16,16],[18,18],[18,18]]',
+    JSON.stringify([iconSize({ size: 16 }), iconSize({}), iconSize(undefined)]));
+  const trailReg = host.trailing();
+  ok('行尾标记注册到 sidebar.panellist.trailing，id 和侧栏入口相同', !!trailReg && trailReg[0].id === 'ziwei' && typeof trailReg[1] === 'function', trailReg && JSON.stringify(trailReg[0]));
+  {
+    /* DSH 0.2 没有这个槽位：inject 的回调不会被调用 */
+    const old = makeCtx({}, { missingSlots: ['sidebar.panellist.trailing'] });
+    let err = null;
+    try { plugin.apply(old.ctx); } catch (e) { err = e; }
+    ok('宿主没有行尾槽位（DSH 0.2）：不注册、不报错，入口和面板照常', err === null && old.trailing() === null && !!old.panel() && !!old.main(), err && err.message);
+    old.disposeAll();
+  }
   const styles = loaded ? loaded.document.head.children.filter((el) => el.tagName === 'STYLE') : [];
   ok('样式在 ctx.effect 里注入 <style>（一个，内容是面板 CSS）',
     styles.length === 1 && /\.zp-root \{/.test(styles[0].textContent) && /isolation: isolate;/.test(styles[0].textContent),

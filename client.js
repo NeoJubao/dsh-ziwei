@@ -3310,7 +3310,10 @@ const DICT = {
     "headCopyChart": "复制命盘文字",
     "headShowAdj": "显示杂曜",
     "headEditBirth": "改生辰",
-    "headCopiedChart": "命盘已复制"
+    "headCopiedChart": "命盘已复制",
+    "sideWriting": "写报告中",
+    "sideReady": "报告好了",
+    "sideBroken": "报告中断"
   },
   "en-US": {
     "sidebarLabel": "Zi Wei Dou Shu",
@@ -3857,7 +3860,10 @@ const DICT = {
     "headCopyChart": "Copy chart text",
     "headShowAdj": "Show minor stars",
     "headEditBirth": "Edit birth details",
-    "headCopiedChart": "Chart copied"
+    "headCopiedChart": "Chart copied",
+    "sideWriting": "Writing report",
+    "sideReady": "Report ready",
+    "sideBroken": "Report stopped"
   }
 };
 let boundT = null;
@@ -6660,6 +6666,7 @@ ZWUI.linePoints = linePoints;
  * 流式增量每秒来很多次：它只换 readings（和那张盘的 reading），jobs 在 kind / thinkChars 没变时还是同一个对象，
  * 所以只关心"有没有任务在跑"的订阅者不用跟着重画。
  * 提示（toast）的自动消失从有人订阅时才开始计时：面板被卸载期间任务写完，提示会留到回来的时候。
+ * watch(fn) → 退订函数。和 subscribe 一样收到变化，但不算"有人订阅"：给面板之外一直挂着的侧栏标记用。
  *
  * ---------------- 读 ----------------
  *   currentEntry() / currentChart() / horoscope() / todayOf() / nowMs() / keyOf(entry) / entryById(id) / chartOf(entry)
@@ -6696,6 +6703,7 @@ ZWUI.linePoints = linePoints;
  *   setModel({ provider, model } | null) → boolean（变了才是 true）   loadModels() → Promise<state.models>（打开模型弹层时读）
  *                                    session.lastModel 是最近一次回答实际用的模型（来自 SSE 的 start 帧）
  *   flush()           pagehide 时调用：正在写的报告按"中断、可接着写"落盘，对话存下已有的部分；任务不停
+ *   session.reportMark  'done' | 'error' | null：上一份报告的结局，侧栏标记用；开始写时清掉，面板在前台时由 ProApp 清掉
  *   abortAll()        插件卸载时调用：静默中止全部任务，各自按中断落盘
  * 任务属于命盘 key，不属于屏幕：换盘、回首页、组件卸载都不停它；增量写进那张盘的 readings，结束时落盘一次
  * （流式过程中不写）。清空对话后没有报告时删掉这张盘的记录（v5 规则）。
@@ -6869,7 +6877,10 @@ function createStore(deps) {
       panelOpen: false, focusId: startupFocus(), introPlayed: false, onboarding: null, quote: null, toast: null,
       drafts: {}, readPos: {}, lastModel: null, asHistory: false,
       /* 输入区层标签点了 ✕ 的那一层（layerOf 的 key）；换页签、换日期、换盘就清掉（spec 2026-12-14_assistant-chart-layer） */
-      layerMute: null
+      layerMute: null,
+      /* 上一份报告的结局，给宿主侧栏的行尾标记用：'done' | 'error' | null。开始写时清掉；面板在前台时由 ProApp 清掉。
+         不落盘；用户自己停的、插件卸载时中断的不算（spec 2026-12-27_dsh-04-compat §3.3） */
+      reportMark: null
     },
     readings: {},
     jobs: {}
@@ -6877,6 +6888,7 @@ function createStore(deps) {
 
   /* ---------------- 订阅 ---------------- */
   const listeners = [];
+  const watchers = [];        /* 面板之外的订阅者（侧栏标记）：照样收到变化，但不算"面板在前台" */
   let notifying = false;
   let dirty = false;
   function emit() {
@@ -6886,9 +6898,9 @@ function createStore(deps) {
     try {
       while (dirty) {
         dirty = false;
-        const list = listeners.slice();
+        const list = listeners.concat(watchers);
         for (let i = 0; i < list.length; i++) {
-          if (listeners.indexOf(list[i]) < 0) continue;
+          if (listeners.indexOf(list[i]) < 0 && watchers.indexOf(list[i]) < 0) continue;
           try { list[i](state); } catch (e) { /* 一个订阅者出错不影响任务和其他订阅者 */ }
         }
       }
@@ -6912,6 +6924,14 @@ function createStore(deps) {
     return function () {
       const i = listeners.indexOf(fn);
       if (i >= 0) listeners.splice(i, 1);
+    };
+  }
+  function watch(fn) {
+    if (typeof fn !== 'function') return function () {};
+    watchers.push(fn);
+    return function () {
+      const i = watchers.indexOf(fn);
+      if (i >= 0) watchers.splice(i, 1);
     };
   }
   function patchSessionRaw(patch) {
@@ -7587,6 +7607,7 @@ function createStore(deps) {
     });
     const job = { kind: 'report', entry: entry, handle: null, userStop: false, unload: false, snapshot: snapshot };
     running[key] = job;
+    patchSessionRaw({ reportMark: null });
     updateKey(key, {
       report: { status: 'running', text: base, startedAt: now(), finishedAt: 0, error: '', issue: null },
       studioTab: 'report'
@@ -7614,7 +7635,9 @@ function createStore(deps) {
           e = t('storeInterrupted');
           iss = { kind: 'interrupted', canContinue: !!String(readingRaw(key).report.text || '').trim() };
         }
+        const quiet = job.userStop || job.unload;
         if (snapshot && e && !String(produced || '').trim()) {
+          if (!quiet) patchSessionRaw({ reportMark: 'error' });
           updateKey(key, { report: snapshot }, null);
           persist(key, job.entry);
           if (!job.unload) showToastRaw(t('reportRestored'), { error: true });
@@ -7623,9 +7646,10 @@ function createStore(deps) {
         const cur = readingRaw(key).report;
         const next = cur.status === 'done' ? cur
           : Object.assign({}, cur, { status: 'error', error: e || '', issue: iss || null, finishedAt: now() });
+        if (!quiet) patchSessionRaw({ reportMark: next.status === 'done' ? 'done' : 'error' });
         updateKey(key, { report: next }, null);
         persist(key, job.entry);
-        if (!job.userStop && !job.unload) announce(key, 'report', next.status === 'done' ? '' : e);
+        if (!quiet) announce(key, 'report', next.status === 'done' ? '' : e);
       }
     });
     return true;
@@ -7738,6 +7762,7 @@ function createStore(deps) {
   return {
     getState: function () { return state; },
     subscribe: subscribe,
+    watch: watch,
     api: api,
     todayOf: todayOf,
     /* 此刻（毫秒）：起课要钟点，todayOf 只到日 */
@@ -7800,6 +7825,14 @@ function createStore(deps) {
 
 /* 默认实例：第一次调用时才建（这时才碰 window）。deps 只在第一次生效。 */
 let zwDefaultStore = null;
+let zwStoreWaiters = [];
+/* 默认 store 建好时调用 fn(store)；已经有了就立刻调用。返回退订函数。登记本身不会创建 store：
+   侧栏的标记比面板先渲染，不能因为它提前读本机记录。 */
+function onDefaultStore(fn) {
+  if (zwDefaultStore) { fn(zwDefaultStore); return function () {}; }
+  zwStoreWaiters.push(fn);
+  return function () { zwStoreWaiters = zwStoreWaiters.filter(function (x) { return x !== fn; }); };
+}
 function getStore(deps) {
   if (zwDefaultStore) return zwDefaultStore;
   const base = {
@@ -7818,6 +7851,9 @@ function getStore(deps) {
     }
   } catch (e) { /* 拿不到就按缺省降级 */ }
   zwDefaultStore = createStore(Object.assign(base, deps || {}));
+  const waiters = zwStoreWaiters;
+  zwStoreWaiters = [];
+  waiters.forEach(function (fn) { fn(zwDefaultStore); });
   return zwDefaultStore;
 }
 
@@ -7826,6 +7862,7 @@ const ZWSTORE = {
   createStore: createStore,
   getStore: getStore,
   hasDefaultStore: function () { return !!zwDefaultStore; },
+  onDefaultStore: onDefaultStore,
   buildInterpretBody: buildInterpretBody,
   openInterpretStream: openInterpretStream
 };
@@ -16475,6 +16512,14 @@ function ProApp(props) {
     return function () { cancel(); el.classList.remove('zp-enter'); };
   }, [app.view, app.chartId]);
 
+  /* 面板挂着就是在前台：报告的结局已经看得到了，侧栏上的标记清掉。不走 useStore，写完报告不为它重渲染 */
+  useLayoutEffect(function () {
+    const store = appStore();
+    const seen = function () { if (store.getState().session.reportMark) store.patchSession({ reportMark: null }); };
+    seen();
+    return store.watch(seen);
+  }, []);
+
   /* 同一时间一个模态层：中、窄档里浮层打开时，浮着的紫微师先关上。
      是从紫微师里点开模型选择的话，选完（或关掉）之后把紫微师再打开：人是来接着问的，不该回头再点一次 */
   const reopenPanel = useRef(false);
@@ -16565,13 +16610,53 @@ function crashThemePref() {
   try { return localStore.prefs.theme(); } catch (e) { return 'dark'; }
 }
 
-/* 侧栏入口图标（在面板之外的宿主侧栏里渲染，面板的 --zp-* 用不到；和 v5 同一个图形） */
-function PanelIcon() {
-  return h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': true },
+/* 侧栏入口图标（在面板之外的宿主侧栏里渲染，面板的 --zp-* 用不到；和 v5 同一个图形）。
+   宿主给 { size, active }：size 是这一处要的边长，照着画才和别的行对得齐；没给时按 18 */
+function PanelIcon(props) {
+  const size = props && props.size > 0 ? props.size : 18;
+  return h('svg', { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': true },
     h('circle', { cx: 12, cy: 12, r: 10.2, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, opacity: 0.55 }),
     h('circle', { cx: 12, cy: 12, r: 4.6, fill: '#8b5cf6' }),
     h('path', { d: 'M12 6.6 L13.6 10.4 L17.4 12 L13.6 13.6 L12 17.4 L10.4 13.6 L6.6 12 L10.4 10.4 Z', fill: '#fff' }),
     h('circle', { cx: 17.8, cy: 6.2, r: 1.1, fill: 'currentColor', opacity: 0.8 }));
+}
+
+/* 侧栏行尾：报告的进度（宿主槽位 sidebar.panellist.trailing，DSH 0.3 起才有）。
+   有报告在写就是 writing；都写完了看上一份的结局 session.reportMark（done / error） */
+const SIDE_MARKS = {
+  writing: { label: 'sideWriting', dot: { boxShadow: 'inset 0 0 0 1.5px #8b5cf6' } },
+  done: { label: 'sideReady', dot: { background: '#8b5cf6' } },
+  error: { label: 'sideBroken', dot: { background: 'var(--dsw-alias-state-error-primary, #dc2626)' } }
+};
+function sideMarkOf(state) {
+  const writing = Object.keys(state.jobs).some(function (k) { return state.jobs[k].kind === 'report'; });
+  return writing ? 'writing' : state.session.reportMark || '';
+}
+/* 它在 .zp-root 之外、和面板各挂各的：
+   - 不用 useStore（那会建 store、提前读本机记录），等 store 建好了再接上；
+   - 用 watch 不用 subscribe：侧栏一直挂着，不能让 store 以为面板在前台、把提示条的计时走掉。
+   宿主给 { wide, active }：侧栏展开时是文字（字号、颜色由宿主定），收起时只有几个像素，画一个小点。 */
+function SidebarMark(props) {
+  const [id, setId] = useState(function () { return ZWSTORE.hasDefaultStore() ? sideMarkOf(getStore().getState()) : ''; });
+  useEffect(function () {
+    const existed = ZWSTORE.hasDefaultStore();
+    let unwatch = null;
+    const off = ZWSTORE.onDefaultStore(function (store) {
+      const read = function () { setId(sideMarkOf(store.getState())); };
+      unwatch = store.watch(read);
+      /* 补读首次渲染到这里之间的变化。刚建好的 store 不用读（没有任务），而且它是在面板渲染途中建的，那时不能 setState */
+      if (existed) read();
+    });
+    return function () { off(); if (unwatch) unwatch(); };
+  }, []);
+  /* 面板在前台时，结局已经看得到了，只留「写报告中」 */
+  const mark = props.active && id !== 'writing' ? null : SIDE_MARKS[id];
+  if (!mark) return null;
+  if (props.wide) return t(mark.label);
+  return h('span', {
+    role: 'img', 'aria-label': t(mark.label), title: t(mark.label),
+    style: Object.assign({ display: 'block', width: 6, height: 6, borderRadius: '50%' }, mark.dot)
+  });
 }
 
 /* ---------------- 挂载 ---------------- */
@@ -16659,6 +16744,10 @@ const __ziweiPlugin = {
         order: 20,
         label: function () { return t('sidebarLabel'); }
       }, PanelIcon);
+    });
+    /* 行尾标记：id 和入口相同。槽位不存在时（DSH 0.2）回调不会被调用 */
+    ctx.slots.inject('sidebar.panellist.trailing', function () {
+      return ctx.slots.register({ name: 'sidebar.panellist.trailing', id: 'ziwei' }, SidebarMark);
     });
 
     const actions = {

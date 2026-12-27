@@ -187,6 +187,14 @@ function ProApp(props) {
     return function () { cancel(); el.classList.remove('zp-enter'); };
   }, [app.view, app.chartId]);
 
+  /* 面板挂着就是在前台：报告的结局已经看得到了，侧栏上的标记清掉。不走 useStore，写完报告不为它重渲染 */
+  useLayoutEffect(function () {
+    const store = appStore();
+    const seen = function () { if (store.getState().session.reportMark) store.patchSession({ reportMark: null }); };
+    seen();
+    return store.watch(seen);
+  }, []);
+
   /* 同一时间一个模态层：中、窄档里浮层打开时，浮着的紫微师先关上。
      是从紫微师里点开模型选择的话，选完（或关掉）之后把紫微师再打开：人是来接着问的，不该回头再点一次 */
   const reopenPanel = useRef(false);
@@ -277,13 +285,53 @@ function crashThemePref() {
   try { return localStore.prefs.theme(); } catch (e) { return 'dark'; }
 }
 
-/* 侧栏入口图标（在面板之外的宿主侧栏里渲染，面板的 --zp-* 用不到；和 v5 同一个图形） */
-function PanelIcon() {
-  return h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': true },
+/* 侧栏入口图标（在面板之外的宿主侧栏里渲染，面板的 --zp-* 用不到；和 v5 同一个图形）。
+   宿主给 { size, active }：size 是这一处要的边长，照着画才和别的行对得齐；没给时按 18 */
+function PanelIcon(props) {
+  const size = props && props.size > 0 ? props.size : 18;
+  return h('svg', { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': true },
     h('circle', { cx: 12, cy: 12, r: 10.2, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, opacity: 0.55 }),
     h('circle', { cx: 12, cy: 12, r: 4.6, fill: '#8b5cf6' }),
     h('path', { d: 'M12 6.6 L13.6 10.4 L17.4 12 L13.6 13.6 L12 17.4 L10.4 13.6 L6.6 12 L10.4 10.4 Z', fill: '#fff' }),
     h('circle', { cx: 17.8, cy: 6.2, r: 1.1, fill: 'currentColor', opacity: 0.8 }));
+}
+
+/* 侧栏行尾：报告的进度（宿主槽位 sidebar.panellist.trailing，DSH 0.3 起才有）。
+   有报告在写就是 writing；都写完了看上一份的结局 session.reportMark（done / error） */
+const SIDE_MARKS = {
+  writing: { label: 'sideWriting', dot: { boxShadow: 'inset 0 0 0 1.5px #8b5cf6' } },
+  done: { label: 'sideReady', dot: { background: '#8b5cf6' } },
+  error: { label: 'sideBroken', dot: { background: 'var(--dsw-alias-state-error-primary, #dc2626)' } }
+};
+function sideMarkOf(state) {
+  const writing = Object.keys(state.jobs).some(function (k) { return state.jobs[k].kind === 'report'; });
+  return writing ? 'writing' : state.session.reportMark || '';
+}
+/* 它在 .zp-root 之外、和面板各挂各的：
+   - 不用 useStore（那会建 store、提前读本机记录），等 store 建好了再接上；
+   - 用 watch 不用 subscribe：侧栏一直挂着，不能让 store 以为面板在前台、把提示条的计时走掉。
+   宿主给 { wide, active }：侧栏展开时是文字（字号、颜色由宿主定），收起时只有几个像素，画一个小点。 */
+function SidebarMark(props) {
+  const [id, setId] = useState(function () { return ZWSTORE.hasDefaultStore() ? sideMarkOf(getStore().getState()) : ''; });
+  useEffect(function () {
+    const existed = ZWSTORE.hasDefaultStore();
+    let unwatch = null;
+    const off = ZWSTORE.onDefaultStore(function (store) {
+      const read = function () { setId(sideMarkOf(store.getState())); };
+      unwatch = store.watch(read);
+      /* 补读首次渲染到这里之间的变化。刚建好的 store 不用读（没有任务），而且它是在面板渲染途中建的，那时不能 setState */
+      if (existed) read();
+    });
+    return function () { off(); if (unwatch) unwatch(); };
+  }, []);
+  /* 面板在前台时，结局已经看得到了，只留「写报告中」 */
+  const mark = props.active && id !== 'writing' ? null : SIDE_MARKS[id];
+  if (!mark) return null;
+  if (props.wide) return t(mark.label);
+  return h('span', {
+    role: 'img', 'aria-label': t(mark.label), title: t(mark.label),
+    style: Object.assign({ display: 'block', width: 6, height: 6, borderRadius: '50%' }, mark.dot)
+  });
 }
 
 /* ---------------- 挂载 ---------------- */
@@ -371,6 +419,10 @@ const __ziweiPlugin = {
         order: 20,
         label: function () { return t('sidebarLabel'); }
       }, PanelIcon);
+    });
+    /* 行尾标记：id 和入口相同。槽位不存在时（DSH 0.2）回调不会被调用 */
+    ctx.slots.inject('sidebar.panellist.trailing', function () {
+      return ctx.slots.register({ name: 'sidebar.panellist.trailing', id: 'ziwei' }, SidebarMark);
     });
 
     const actions = {

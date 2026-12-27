@@ -110,8 +110,9 @@ export function loadBundle(text, { filename = 'client.v6.js', globals = null } =
  * services：{ layout, locale, uiWorkspace, ... }，ctx.get(name) 按名字返回。
  * runEffects：true（默认，和 cordis 一样立即执行 effect 回调并收下清理函数）；
  *             false（verify.mjs 的旧写法：effect 什么都不做）。
+ * missingSlots：宿主没有声明的槽位。和真实的 ctx.slots.inject 一样，槽位不存在就不调用回调。
  */
-export function makeCtx(services = {}, { runEffects = true } = {}) {
+export function makeCtx(services = {}, { runEffects = true, missingSlots = [] } = {}) {
   const injections = [];
   const registrations = [];
   const disposers = [];
@@ -119,7 +120,7 @@ export function makeCtx(services = {}, { runEffects = true } = {}) {
   const ctx = {
     get: (name) => services[name],
     slots: {
-      inject: (key, cb) => { injections.push(key); cb(); return { dispose() {} }; },
+      inject: (key, cb) => { injections.push(key); if (!missingSlots.includes(key)) cb(); return { dispose() {} }; },
       register: (def, comp) => { registrations.push([def, comp]); return { dispose() {} }; }
     },
     effect: (fn, label) => {
@@ -137,7 +138,8 @@ export function makeCtx(services = {}, { runEffects = true } = {}) {
     /** 模拟插件卸载：倒序执行 effect 的清理函数 */
     disposeAll() { while (disposers.length) disposers.pop()(); },
     main() { const r = registrations.find(([d]) => d && d.name === 'main'); return r ? r[1] : null; },
-    panel() { const r = registrations.find(([d]) => d && d.name === 'sidebar.panellist'); return r || null; }
+    panel() { const r = registrations.find(([d]) => d && d.name === 'sidebar.panellist'); return r || null; },
+    trailing() { const r = registrations.find(([d]) => d && d.name === 'sidebar.panellist.trailing'); return r || null; }
   };
 }
 
