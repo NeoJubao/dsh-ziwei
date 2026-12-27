@@ -236,6 +236,27 @@ const withBudget = (ms) => ({ overallMs: ms });
   ok('命中 max-tokens: 说清是长度上限', /长度上限/.test(res.body));
   ok('命中 max-tokens: 允许继续生成', /"canContinue":true/.test(res.body));
   ok('命中 max-tokens: 保留已生成部分', /命格总纲/.test(res.body));
+
+  /* DSH 0.4 会按上下文余量调低输出上限，在 finish.reason.maxTokens 里给出实际用的值；没调低时不带这个字段。
+     spec：docs/specs/2026-12-27_dsh-04-compat.md §3.2 */
+  const cappedAt = async (reason) => {
+    const r2 = makeRes();
+    const stream = (async function* () {
+      yield { type: 'text-delta', index: 0, text: '命格总纲：' };
+      yield { type: 'finish', reason: Object.assign({ kind: 'max-tokens' }, reason) };
+    })();
+    await withTimeout(handleInterpret(mkCtx(() => stream), core, makeReq(BODY), r2, withBudget(5000)), 8000, '调低的上限');
+    const m = /event: error\ndata: (.*)\n/.exec(r2.body);
+    return m ? JSON.parse(m[1]) : {};
+  };
+  let e = await cappedAt({ maxTokens: 1536 });
+  ok('宿主调低过上限（reason.maxTokens）: 提示和错误帧都用实际的上限', e.maxTokens === 1536 && /maxTokens=1536/.test(e.reason), JSON.stringify(e));
+  const asked = (await cappedAt({})).maxTokens;
+  ok('没带 reason.maxTokens: 用请求时的上限', asked === 8192, String(asked));
+  for (const bad of [0, -5, 'x', null]) {
+    e = await cappedAt({ maxTokens: bad });
+    ok(`reason.maxTokens 是 ${JSON.stringify(bad)}: 不采用`, e.maxTokens === 8192, JSON.stringify(e));
+  }
 }
 
 /* ---- 场景 6: 流结束但没给 finish 帧 —— 视为不完整，不能当 done ---- */

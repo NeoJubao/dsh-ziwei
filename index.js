@@ -973,6 +973,7 @@ async function handleInterpret(ctx, core, req, res, budget) {
   abortRacer.catch(() => {});
 
   let attempts = 0;
+  let hitCap = 0; /* 撞上的输出上限（宿主告诉我们时）；0 = 就是请求里的 maxTokens */
   /* 问一次模型，把增量流给面板。结束时 finishKind / truncated / usage 已经更新；
      出错（含上游报 error、被中断）直接抛出，由外面的 catch 统一收尾。 */
   const runAttempt = async (extra) => {
@@ -1027,7 +1028,12 @@ async function handleInterpret(ctx, core, req, res, budget) {
         if (finishKind === 'aborted' && !controller.signal.aborted) {
           throw modelFailure(chunk.reason.failure, provider, model, '模型调用被中断: ');
         }
-        if (finishKind === 'max-tokens') truncated = true;
+        if (finishKind === 'max-tokens') {
+          truncated = true;
+          /* DSH 0.4 起会按上下文余量调低上限，这里带的是实际用的那个值；没调低时没有这个字段 */
+          const cap = chunk.reason.maxTokens;
+          if (Number.isInteger(cap) && cap > 0) hitCap = cap;
+        }
         break;
       }
     }
@@ -1051,7 +1057,7 @@ async function handleInterpret(ctx, core, req, res, budget) {
 
     const elapsedMs = Date.now() - startedAt;
     const stats = { chars: out.length, thinkingChars: thinkChars, elapsedMs, usage: usage || null, attempts };
-    diagInterpret(`interpret mode=${mode} model=${provider}/${model} source=${modelSource} maxTokens=${maxTokens} finish=${finishKind || '(none)'} timedOut=${timedOut} ${JSON.stringify(stats)}`);
+    diagInterpret(`interpret mode=${mode} model=${provider}/${model} source=${modelSource} maxTokens=${maxTokens}${hitCap ? ` cap=${hitCap}` : ''} finish=${finishKind || '(none)'} timedOut=${timedOut} ${JSON.stringify(stats)}`);
 
     if (timedOut) {
       const reason = `解读超时（${Math.round(overallMs / 1000)}s）${out.trim() ? '，已保留已生成部分；可点「继续生成」接着写' : '，请重试'}`;
@@ -1059,8 +1065,9 @@ async function handleInterpret(ctx, core, req, res, budget) {
     } else if (truncated || finishKind === 'max-tokens') {
       /* 关键修复：命中输出上限不是「正常结束」。旧实现把它当 stop 发 done，
          客户端于是把半截正文当完整结果保存下来，看起来就是「输出一半就中断」。 */
-      const reason = `输出达到长度上限（maxTokens=${maxTokens}，含思考 token），已保留前文；可点「继续生成」接着写`;
-      sseSend('error', Object.assign({ reason, kind: 'max-tokens', canContinue: true, maxTokens }, stats));
+      const cap = hitCap || maxTokens;
+      const reason = `输出达到长度上限（maxTokens=${cap}，含思考 token），已保留前文；可点「继续生成」接着写`;
+      sseSend('error', Object.assign({ reason, kind: 'max-tokens', canContinue: true, maxTokens: cap }, stats));
     } else if (!finishKind) {
       const reason = out.trim()
         ? '模型流意外结束（没收到结束标记），内容可能不完整；可点「继续生成」接着写'
