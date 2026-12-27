@@ -8,6 +8,7 @@
  * 运行: node verify/pack.mjs
  */
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,21 @@ ok('包内不含 interpret-diag.log（诊断日志不随包分发）', !files.ha
    包从 1.6.0 的 255 KB 涨到 3.3 MB，其中 2.9 MB 是旧界面的截图。 */
 const images = [...files].filter((f) => f.startsWith('docs/assets/') || /\.(png|jpe?g|gif|webp)$/i.test(f)).sort();
 ok('包内不含截图（docs/assets 和位图不随包分发）', images.length === 0, `混进了 ${images.length} 个：${images.slice(0, 4).join(', ')}${images.length > 4 ? ' …' : ''}`);
+
+/* DSH 插件页「概述」读 locale 里 meta.detail 指的文档，没有就读 README。包里不带截图，README 的五张图在那里全是 404
+   （2026-12-27 用 0.4.0-rc.1 复现），所以各语言单独带一份没有相对图片的介绍。
+   规则见宿主的 @deepseek-ai/dsh-plugin-detail README：相对包根目录、以 / 分隔、.md 结尾 */
+for (const lang of ['zh', 'en']) {
+  const meta = JSON.parse(readFileSync(join(root, 'locale', `${lang}.json`), 'utf8')).meta || {};
+  const rel = String(meta.detail || '');
+  ok(`locale/${lang}.json 的 meta.detail 是包内的 Markdown 路径`, /^[\w.-]+(\/[\w.-]+)*\.md$/.test(rel) && !rel.split('/').includes('..'), JSON.stringify(rel));
+  ok(`插件页介绍（${lang}）在包里`, files.has(rel), rel || '没有声明');
+  let md = '';
+  try { md = readFileSync(join(root, rel), 'utf8'); } catch (e) { md = ''; }
+  const targets = [...md.matchAll(/\]\(([^)\s]+)/g), ...md.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  const local = targets.filter((u) => !/^https:\/\//.test(u));
+  ok(`插件页介绍（${lang}）有内容、没有图片、链接都是 https`, md.length > 400 && !/!\[|<img/.test(md) && local.length === 0, `长度 ${md.length}；${local.join(', ')}`);
+}
 
 console.log(`\n包内文件共 ${files.size} 个：${[...files].sort().join(', ')}`);
 console.log(`\n${'='.repeat(52)}`);

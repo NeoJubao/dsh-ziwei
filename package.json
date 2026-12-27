@@ -53,6 +53,8 @@
     "THIRD_PARTY_NOTICES.md",
     "scripts/audit-ui.mjs",
     "scripts/vendor-lunar-data.mjs",
+    "docs/detail.zh.md",
+    "docs/detail.en.md",
     "docs/ui-contract/audit-baseline.json",
     "docs/ui-contract/*.md"
   ],
