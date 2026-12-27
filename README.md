@@ -162,7 +162,7 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
 
 | 项 | 范围 / 验证情况 |
 | --- | --- |
-| DSH | `engines.dsh`：`>=0.2.1-rc.5 <0.3.0`（以 `package.json` 当前值为准）；**开发与验证基线 0.2.1-rc.5** |
+| DSH | `engines.dsh`：`>=0.2.1-rc.5 <0.5.0`（以 `package.json` 当前值为准）；**开发与验证基线 0.2.1-rc.5** |
 | Node.js | `>= 22`（CI 覆盖 22 / 24；本机验证用 Node 24） |
 | 平台 | Web 前端（macOS / Windows / Linux 的 DSH 桌面端共用同一套 Web UI）；CI 跑三平台 |
 | DSH 稳定性 | DSH 是 **developer preview**，会有破坏性变更；本插件声明的是**声明式**兼容范围，升级后请跑一遍验证 |

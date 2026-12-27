@@ -285,7 +285,7 @@ DSH 没有官方插件市场，但 `plugin_market` / Plugins → Discover 支持
           "version": "1.2.0",
           "publishTimestamp": 0,
           "source": { "type": "npm" },
-          "engines": { "dsh": ">=0.2.1-rc.5 <0.3.0" }
+          "engines": { "dsh": ">=0.2.1-rc.5 <0.5.0" }
         }
       ]
     }

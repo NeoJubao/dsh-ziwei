@@ -44,7 +44,7 @@
 | `dsh.manifestVersion` | `1` | manifest 格式版本，与 npm 版本无关 |
 | `dsh.bundle.patch` | `./cordis.patch.yml` | bundle 层声明；patch 里的 `name` 必须等于包名 |
 | `dsh.client` | `platform: web`, `immediately: true`, `inject: [layout, sidebar]` | 浏览器半区的加载声明与 UI 依赖 |
-| `engines` | `node >=22`, `dsh >=0.2.1-rc.5 <0.3.0` | 运行兼容声明（以 `package.json` 当前值为准） |
+| `engines` | `node >=22`, `dsh >=0.2.1-rc.5 <0.5.0` | 运行兼容声明（以 `package.json` 当前值为准） |
 
 `cordis.patch.yml` 把插件作为一个 bundle 层插入：
 
