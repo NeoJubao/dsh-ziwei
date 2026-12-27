@@ -56,7 +56,7 @@ async function call(routes, path, options, peer) {
   await new Promise((r) => setTimeout(r, 30)); /* 等 body 事件与异步 handler 收尾 */
   return res;
 }
-function makeCtx({ connection = null, omit = [] } = {}) {
+function makeCtx({ connection = null, omit = [], workspaceRegistry = null } = {}) {
   const routes = new Map();
   const logs = [];
   const llmCalls = { count: 0 };
@@ -83,6 +83,7 @@ function makeCtx({ connection = null, omit = [] } = {}) {
       };
       if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'test', model: 'test' }) };
       if (name === 'connection') return connection || undefined;
+      if (name === 'workspaceRegistry') return workspaceRegistry || undefined;
       return undefined;
     },
     effect: () => () => {},
@@ -299,6 +300,42 @@ ok('无 Peer 且 admit 抛异常 → 403', r.statusCode === 403, `${r.statusCode
 ok('admit 抛异常时 logger.warn 写明原因',
   logs03.some((l) => l.level === 'warn' && /admit/.test(l.msg) && /without inject/.test(l.msg)),
   JSON.stringify(logs03.filter((l) => l.level === 'warn')));
+
+/* ================================================================== *
+ * 5. 当前工作区的目录
+ *    0.2 / 0.3 的 Workspace 自己带 path；0.4 删掉了它，目录由默认环境给出
+ *    （2026-12-27 用 0.4.0-rc.1 真实宿主复现：target 里没有 cwd）。
+ *    spec：docs/specs/2026-12-27_dsh-04-compat.md §3.1
+ * ================================================================== */
+section('5. /ziwei/workspace 的目录');
+const targetOf = async (workspaceRegistry) => {
+  const { routes: rs } = makeCtx({ connection: connection03, workspaceRegistry });
+  const res = await call(rs, '/ziwei/workspace', PLAIN_GET(), OWNER);
+  let body = {};
+  try { body = JSON.parse(res.body); } catch (e) { /* 断言里会看到 */ }
+  return { status: res.statusCode, target: body.target || {}, raw: res.body };
+};
+const WS_OLD = [
+  { id: 'w1', title: '旧的', path: '/work/old', updatedAt: '2026-12-01T00:00:00.000Z' },
+  { id: 'w2', title: '新的', path: '/work/new', updatedAt: '2026-12-20T00:00:00.000Z' }
+];
+const WS_04 = [
+  { id: 'w1', title: '旧的', defaultEnvironmentId: 'env-old', updatedAt: '2026-12-01T00:00:00.000Z' },
+  { id: 'w2', title: '新的', defaultEnvironmentId: 'env-new', updatedAt: '2026-12-20T00:00:00.000Z' }
+];
+const ENV_DIRS = { 'env-old': '/work/old', 'env-new': '/work/new' };
+
+let w = await targetOf({ list: () => WS_OLD });
+ok('0.2 / 0.3：取最近活动的工作区，cwd 是它的 path',
+  w.status === 200 && w.target.workspaceId === 'w2' && w.target.cwd === '/work/new', w.raw);
+w = await targetOf({ list: () => WS_04, environments: { mainDirectory: (id) => ENV_DIRS[id] } });
+ok('0.4：没有 path，cwd 是默认环境的主目录',
+  w.status === 200 && w.target.workspaceId === 'w2' && w.target.cwd === '/work/new', w.raw);
+w = await targetOf({ list: () => WS_04, environments: { mainDirectory: () => { throw new Error('unknown environment'); } } });
+ok('读环境抛错：仍是 200，cwd 是空串，id 和标题照给',
+  w.status === 200 && w.target.workspaceId === 'w2' && w.target.title === '新的' && w.target.cwd === '', w.raw);
+w = await targetOf({ list: () => WS_04 });
+ok('既没有 path 也没有 environments：cwd 是空串', w.status === 200 && w.target.workspaceId === 'w2' && w.target.cwd === '', w.raw);
 
 console.log(`\n${'='.repeat(52)}`);
 console.log(`路由守卫自检: ${pass} 通过, ${fail} 失败`);

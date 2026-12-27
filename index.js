@@ -677,8 +677,21 @@ function currentWorkspaceTarget(ctx) {
       if (!best || t > best.t) best = { w, t };
     }
     if (!best) return null;
-    return { workspaceId: best.w.id, cwd: best.w.path, title: best.w.title };
+    return { workspaceId: best.w.id, cwd: workspaceDirectory(reg, best.w), title: best.w.title };
   } catch (e) { return null; }
+}
+
+/**
+ * 工作区的目录；取不到时是空串，不抛错。
+ * - DSH 0.2 / 0.3：Workspace 自己带 path；
+ * - DSH 0.4 起：path 没有了，目录是默认环境的主目录（环境 id 未知时 mainDirectory 会抛错）。
+ */
+function workspaceDirectory(reg, workspace) {
+  if (typeof workspace.path === 'string' && workspace.path) return workspace.path;
+  try {
+    const dir = reg.environments.mainDirectory(workspace.defaultEnvironmentId);
+    return typeof dir === 'string' ? dir : '';
+  } catch (e) { return ''; }
 }
 
 /* ------------------------------------------------------------------ *
