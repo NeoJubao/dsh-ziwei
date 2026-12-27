@@ -159,6 +159,7 @@ dsh plugin --profile <profile> remove @local/ziwei-workbench
 
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
+| 提示「此插件仅支持 DSH …，宿主已跳过加载」 | DSH 升级了，装着的插件版本还没声明支持它 | 更新插件（见上面「更新」）再重启 DSH；还没有新版时到 GitHub 提 issue |
 | 侧栏没有「紫微斗数」 | Host 半没生效 / bundle 层没加载 | 确认 `--dump-config` 有 `# == <包名>`；重启 DSH |
 | 面板出现但排盘报错 | `engine-built.js` / `src/ziwei-core.js` 缺失（历史打包事故） | 重新安装；运行 `node verify/pack.mjs` 检查包内容 |
 | 解读提示「未挂载 sessionController」 | profile 缺该服务 | 改用「读取工作台命盘上下文」：在会话里让 agent 调 `ziwei_context` |

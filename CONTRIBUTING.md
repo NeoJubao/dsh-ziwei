@@ -36,6 +36,8 @@ node verify/pack.mjs    # 只查打包完整性（npm pack --dry-run，确认运
 - `verify/verify-tools.mjs`：需要真实 `@deepseek-ai/dsh-tools` 运行时（按 `DSH_NODE_MODULES` /
   `DSH_PROFILE_DIR` / `DSH_HOME` / 常见安装位置自动探测）。
 
+本机有几份 DSH 时取版本最新的一份，开头会打印用的是哪一版。
+
 没有 DSH 的机器（例如公开 CI runner）上，设 `ZIWEI_ALLOW_SKIP=1` 会让它以专用退出码 **3**
 表示「已显式跳过」，聚合器把它标成 ⚠️「已跳过，未验证」——不标绿、不算通过。
 
@@ -50,6 +52,16 @@ node verify/diff-runner.mjs --write-fixture
 
 环境缺失时（runner 与 fixture 都没有）差分默认失败——这是刻意的：否则「排盘与来源产品
 逐字段一致」这条保证会无声消失。
+
+### 真实宿主冒烟
+
+改了 Host 半、`cordis.patch.yml`、插件入口（`src/ui/90-app.js` 的 `apply`）或 `engines.dsh`，在真实的 DSH 里跑一遍（PATH 上要有 pnpm）：
+
+```bash
+node scripts/host-smoke.mjs --install 0.4.0-rc.1
+```
+
+放宽 `engines.dsh` 之前，范围的下限和范围内每个 0.x 的最新版都要跑过。它不碰 `~/.dsh`。
 
 ## 硬规则
 

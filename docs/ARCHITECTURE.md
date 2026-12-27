@@ -87,7 +87,7 @@
 | `/ziwei/models` | GET | 面板的模型选择：已接入的提供方、它们公布的模型、DSH 当前的默认模型。只读，不发模型请求 | `webServer`, `llm` |
 | `/ziwei/version` | GET | 手动检查更新：只在用户点击时请求一次 npm registry | `webServer` |
 | `/ziwei/context` | POST (JSON) | 把命盘文本存进进程内 `lastContext`，供 `ziwei_context` 取用。v6 面板没有调用它的入口 | `webServer` |
-| `/ziwei/workspace` | GET | 排查用：返回当前工作区目标 | `webServer` |
+| `/ziwei/workspace` | GET | 排查用：返回当前工作区目标。目录在 DSH 0.2 / 0.3 取 `Workspace.path`，0.4 起取默认环境的主目录；取不到时是空串 | `webServer` |
 
 鉴权/守卫（所有路由共用）：
 
@@ -132,7 +132,10 @@
 - `id` 必须等于**解析后的包名**：DSH 用包名标识浏览器模块。发布改名时
   `scripts/release-pack.mjs` 会同步改写这个 id（以及 `cordis.patch.yml` 的 `name`）。
 - UI 只 `require('react')`（平台基线模块），不 `import` 任何 `@deepseek-ai/*` 客户端包。
-- 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数」。
+- 面板入口：`ctx.slots.inject('sidebar.panellist', ...)` 注册「紫微斗数」，图标按宿主给的 `size` 画。
+- 侧栏行尾：`ctx.slots.inject('sidebar.panellist.trailing', ...)` 注册报告进度（`SidebarMark`）。这个槽位 DSH 0.3 起才有，
+  没有时回调不会被调用。它在面板之外一直挂着：等 `ZWSTORE.onDefaultStore` 通知、用 `store.watch` 收变化，
+  不创建 store，也不算「面板在前台」。报告的结局记在 `session.reportMark`（只在内存里），由面板（`ProApp`）在前台时清掉。
 - 紫微师面板的宽度（ADR-0006）：宽档里和主区域并排，宽度是 CSS 变量 `--zp-as-w`，默认随面板变（30%，360–560），
   左边缘可以拖，头部可以一键放大到 56%。根节点另有 `data-main`：主区域（顶栏、命盘页、报告页）自己的档位，
   被面板挤窄时换成窄档排法。算法只有一处，`src/ui/20-util.js` 的 `asLayoutOf`；约定在 `docs/ui-contract/layout.md`。
@@ -271,12 +274,15 @@ node build.mjs
 | 1 | `verify/verify.mjs` | 引擎契约、黄金用例、host 注册/路由、客户端 bundle 可求值、产物新鲜度（逐字节）、chrome 避让；夏令时在 `verify/engine-dst.mjs`（区间表和 Node 的 `Asia/Shanghai` 逐小时对账、对照用例、不开时逐字节不变），由它调用 |
 | 2 | `verify/exports.mjs` | 宿主导出契约（`name` / `inject` / `apply`）、路由依赖走 `ctx.inject` |
 | 3 | `verify/routes-auth.mjs` | 路由方法 / webServer 传入的 Peer（0.3）或 `requestRejection`（0.2）/ owner-only / JSON 守卫 |
-| 4 | `verify/verify-tools.mjs` | 真实 `dsh-tools` 契约；无 DSH 环境时按退出码 3 显式跳过 |
+| 4 | `verify/verify-tools.mjs` | 真实 `dsh-tools` 契约（本机最新的那份 DSH，打印版本）；无 DSH 环境时按退出码 3 显式跳过 |
 | 5 | `verify/diff-runner.mjs` | 20 用例逐字段差分：有来源产品 runner 用 runner，无则用 `verify/fixtures/paipan-reference.json` |
 | 6 | `verify/sse-hang.mjs` | SSE 超时解锁、max-tokens 不算 done、断连语义 |
 | 7 | `verify/pack.mjs` | `npm pack --dry-run` 打包完整性（运行时文件齐全、日志不进包） |
 | 8 | `verify/ui-contract.mjs` | 界面契约的可机械化检查（区域 / token / a11y，`scripts/audit-ui.mjs` 的包装；约定在 `docs/ui-contract/`） |
 | 9 | `verify/ui-v6.mjs` | v6 界面：内存里重拼 `client.js` 并核对与磁盘一致，再跑 `verify/ui-v6-*.mjs`（公共的装载工具和假 React 在 `verify/client-harness.mjs`）。县级经度表的完整性在 `ui-v6-counties.mjs` |
+
+不在 `all.mjs` 里的：`scripts/host-smoke.mjs` 启动真实的 `dsh web`（临时 `DSH_HOME`、本机假模型），检查装载、工具、路由和一次流式回答。
+CI 的兼容矩阵（`ci.yml` 的 `compat`，默认不跑）和每周的 `dsh-next.yml` 用它。它测不到桌面端 App 自己的鉴权转发，也不看界面。
 
 ## 8. 已知限制
 

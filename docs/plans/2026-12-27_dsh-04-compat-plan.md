@@ -27,13 +27,13 @@
 
 每个任务先写会失败的自检，再实现，`node build.mjs && node verify/all.mjs` 全绿后提交。
 
-- [ ] 1. 工作区目录（`fix(host)`）
-- [ ] 2. 截断提示的真实上限（`fix(host)`）
-- [ ] 3. 侧栏的报告进度和图标尺寸（`feat(sidebar)`）
-- [ ] 4. 插件页介绍（`docs(plugin-page)`）
-- [ ] 5. `verify-tools.mjs` 说明测的是哪一版（`test`）
-- [ ] 6. `scripts/host-smoke.mjs`，在 0.2.1-rc.5、0.3.0-rc.5、0.4.0-rc.1 上跑（`test`）；CI（`ci`）
-- [ ] 7. 放宽 `engines.dsh`（`fix`），第 6 步三个版本都过了才做
+- [x] 1. 工作区目录（`fix(host)`）
+- [x] 2. 截断提示的真实上限（`fix(host)`）
+- [x] 3. 侧栏的报告进度和图标尺寸（`feat(sidebar)`）
+- [x] 4. 插件页介绍（`docs(plugin-page)`）
+- [x] 5. `verify-tools.mjs` 说明测的是哪一版（`test`）
+- [x] 6. `scripts/host-smoke.mjs`，在 0.2.1-rc.5、0.3.0-rc.5、0.4.0-rc.1 上跑（`test`）；CI（`ci`）
+- [x] 7. 放宽 `engines.dsh`（`fix`），第 6 步三个版本都过了才做
 - [ ] 8. 文档、CHANGELOG、2.6.0（`docs`、`chore(release)`）
 
 ## 审查重点

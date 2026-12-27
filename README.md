@@ -48,7 +48,7 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
 
 ## 界面预览
 
-装好之后，在 DSH 左侧栏点「紫微斗数」打开。下面是 2.2.0 的界面（之后的版本还没有重拍：紫微师头部的「在新会话里继续」换成了「放大」，宽屏上它默认更宽；报告页底部多了「存为 PDF」；紫微师输入框下面多了层标签），在本机预览壳里拍的
+装好之后，在 DSH 左侧栏点「紫微斗数」打开。下面是 2.2.0 的界面（之后的版本还没有重拍：紫微师头部的「在新会话里继续」换成了「放大」，宽屏上它默认更宽；报告页底部多了「存为 PDF」；紫微师输入框下面多了层标签；侧栏那一行会显示报告进度），在本机预览壳里拍的
 （DSH 宿主的 CSS 变量和焦点样式 + 构建出的 `client.js`，1440×900 @2x）。命盘是演示数据：黄金用例
 1992-05-03 09:30 男、经度 105.97 和它的三个合成变体，名字是编的；紫微师的回答和报告也是演示文字，不是模型的真实输出。
 
@@ -85,6 +85,8 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
   宫位卡带三方四正各宫的主星和宫干四化。点宫位只更新和这一宫有关的部分。
 - **紫微师**：侧边面板，宽档和盘面并排，中、窄档浮在上面；输入框上方一直有几条跟着当前这一宫、这一层时间走的引导问题；
   报告和回答在离开面板后继续写，写完照常保存。
+- **侧栏上的报告进度**：写完整报告时可以去别的会话，左侧栏「紫微斗数」这一行会显示「写报告中」「报告好了」或「报告中断」，
+  打开面板后清掉（需要 DSH 0.3 或更新）。
 - **问的是哪一层**：打字提问自动带上命盘页正在看的那一层（大限 / 流年 / 流月 / 流日），也按问题里的时间词来（这个月、今天、明年、2028 年、下个大限）；
   输入框下面的层标签显示这次用哪一层，可以点掉只用本命；带了层的提问，气泡下面标出当时用的层。定位按那一层那一天的农历年和虚岁算。
 - **模型**：提问的地方有模型按钮，可以跟随 DSH 的默认模型，也可以另选一个；模型偶尔只思考不作答时，Host 会自动再问一次。
@@ -162,13 +164,14 @@ dsh plugin --profile <profile> add "/绝对路径/到/ziwei-workbench"
 
 | 项 | 范围 / 验证情况 |
 | --- | --- |
-| DSH | `engines.dsh`：`>=0.2.1-rc.5 <0.5.0`（以 `package.json` 当前值为准）；**开发与验证基线 0.2.1-rc.5** |
+| DSH | `engines.dsh`：`>=0.2.1-rc.5 <0.5.0`（以 `package.json` 当前值为准）；发布前在 0.2.1-rc.5、0.3.0-rc.5、0.4.0-rc.1 的真实宿主里各跑一遍 `scripts/host-smoke.mjs` |
 | Node.js | `>= 22`（CI 覆盖 22 / 24；本机验证用 Node 24） |
 | 平台 | Web 前端（macOS / Windows / Linux 的 DSH 桌面端共用同一套 Web UI）；CI 跑三平台 |
 | DSH 稳定性 | DSH 是 **developer preview**，会有破坏性变更；本插件声明的是**声明式**兼容范围，升级后请跑一遍验证 |
 
 > 兼容性判断只看 `engines.dsh`（DSH 0.2.1-alpha.3 起，有该字段时不再看
-> `@deepseek-ai/dsh*` 的 peer 范围）。0.2.x 之外的版本未验证。
+> `@deepseek-ai/dsh*` 的 peer 范围）。范围之外的版本宿主会跳过加载，提示「此插件仅支持 DSH …」；
+> 等插件适配并更新后重启 DSH 即可。
 
 ## 许可证与第三方声明
 
@@ -243,7 +246,7 @@ node verify/pack.mjs
 | 1 | `verify/verify.mjs` | 引擎契约、黄金用例四断言、host 注册与执行、客户端 bundle 可求值、**构建产物新鲜度**（与 `build.mjs` 重拼结果逐字节一致）、面板默认口径、darwin chrome 避让与「返回会话」出口 |
 | 2 | `verify/exports.mjs` | 宿主入口导出契约（`name` / `inject` / `apply`）；确认 `webServer`/`llm` 走后 `ctx.inject` 而不是硬依赖 |
 | 3 | `verify/routes-auth.mjs` | 路由方法白名单、webServer 传入的 Peer（DSH 0.3）或 `requestRejection` + `admit`（0.2）、owner-only Peer、JSON Content-Type 守卫 |
-| 4 | `verify/verify-tools.mjs` | 用**真实** `dsh-tools` 运行时校验 4 个工具真的注册、schema 合法、缺参拒绝 |
+| 4 | `verify/verify-tools.mjs` | 用**真实** `dsh-tools` 运行时校验 4 个工具真的注册、schema 合法、缺参拒绝；用本机最新的那份 DSH，并打印版本 |
 | 5 | `verify/diff-runner.mjs` | 20 个用例逐字段差分。**两种模式**：有来源产品 runner 时用 runner；没有时用随仓库提交的 fixture（`verify/fixtures/paipan-reference.json`） |
 | 6 | `verify/sse-hang.mjs` | SSE 对无视 abort 的挂起流必须超时解锁、`max-tokens` 不得伪装成 `done`、断连语义 |
 | 7 | `verify/pack.mjs` | `npm pack --dry-run` 打包完整性（`engine-built.js` / `src/ziwei-core.js` 等必需文件、日志不进包） |
@@ -265,6 +268,18 @@ node verify/pack.mjs
 >
 > `verify-tools.mjs` 需要本机安装的 DSH（真实 `dsh-tools`）。在没有 DSH 的机器/CI 上，
 > 用 `ZIWEI_ALLOW_SKIP=1` 会让它按退出码 3 跳过并明确标记「已跳过，未验证」。
+> 本机有几份 DSH 时取版本最新的一份；要换一份，用 `DSH_NODE_MODULES` 指过去。
+
+**真实宿主冒烟**（不在 `all.mjs` 里，要先有一份 DSH，PATH 上要有 pnpm）：上面的自检大多用桩，宿主改了接口它们照样全绿。
+改 Host 半、改 `engines.dsh`、DSH 出新版时跑这个：
+
+```bash
+node scripts/host-smoke.mjs --install 0.4.0-rc.1   # 从 npm 装一份到临时目录再测；也可以写 next
+node scripts/host-smoke.mjs --dsh <DSH 的安装目录>  # 用已经装好的
+```
+
+它用临时的 `DSH_HOME` 和本机假模型启动真的 `dsh web`，检查装载、4 个工具、五条路由、工作区目录和一次流式回答，不碰 `~/.dsh`。
+`.github/workflows/dsh-next.yml` 每周对 npm 的 `next` 版本跑一次。
 
 ### 排盘口径（与来源产品对齐）
 
@@ -358,6 +373,13 @@ node verify/pack.mjs
     现在两个诊断日志写在 `~/.dsh/logs/ziwei-workbench/`，经一条异步队列写入，谁都不等它；`verify/diag-log.mjs`
     检查源码里没有 `appendFileSync` / `writeFileSync`。认这种卡死：不带凭据请求 Host 端口不回 401；
     `sample <pid>` 停在 `__open`。见 `docs/specs/2026-12-14_diag-log-off-main-thread.md`。
+13. **DSH 会自己升级，`engines.dsh` 不含新版本时整个插件不加载**（2026-12-27）：宿主用 `semver.satisfies` 比较，预发布版本也算，
+    所以 `<0.3.0` 放得进 0.3.0-rc.1，放不进 0.4.0-rc.1。上限只写到真实宿主里跑过的那一版，靠每周的冒烟提前发现，
+    不要为了省事写成 `<1.0.0`：0.3 改了路由鉴权，0.4 删了 `Workspace.path`（目录改由默认环境给出）。
+14. **自检说「真实」的时候，要看清是哪一版**（2026-12-27）：`verify-tools.mjs` 以前先找到哪份 DSH 就用哪份，桌面端已经是 0.4，
+    它测的还是本机留着的 0.2.2；换成 0.3 以上又会悄悄退回桩，总计照样是绿的。
+15. **面板之外的组件不能用 `store.subscribe`**（2026-12-27）：store 用「有没有人订阅」判断面板在不在前台，提示条据此计时。
+    侧栏标记一直挂着，用的是 `store.watch`；它也不能用 `useStore`，那会在面板打开之前就建 store、读本机记录。
 
 ### 目录结构
 
@@ -370,7 +392,7 @@ ziwei-workbench/
 ├── cordis.patch.yml      bundle 层声明（name 必须等于包名）
 ├── package.json          DSH 插件清单（dsh.bundle / dsh.client / engines / exports / files）
 ├── icon.svg              插件图标
-├── locale/{en,zh}.json   Plugins 页显示名与描述（meta.title / meta.description）
+├── locale/{en,zh}.json   Plugins 页显示名、描述和介绍文档的位置（meta.title / meta.description / meta.detail）
 ├── src/
 │   ├── engine-core.js    排盘引擎（纯函数，数据表占位符由构建注入）
 │   ├── lunar-data.js     vendored 农历/节气数据表（ISC，见 THIRD_PARTY_NOTICES.md）
@@ -380,10 +402,11 @@ ziwei-workbench/
 ├── vendor/               three-r128.min.js（Three.js r128，MIT，原样）
 ├── verify/               9 组自检（all.mjs 聚合）；fixtures/ 为差分、运限与本机存储用例的期望值
 ├── scripts/              release-pack.mjs（发布副本）、vendor-lunar-data.mjs（重生成数据表）、
-│                         build-county-table.mjs（重生成县级经度表，原始数据不入库）
+│                         build-county-table.mjs（重生成县级经度表，原始数据不入库）、host-smoke.mjs（真实宿主冒烟）
 ├── docs/                 INSTALL / PUBLISHING / ARCHITECTURE / ui-contract / design / assets
+│   ├── detail.{zh,en}.md 插件页「概述」里的介绍（随包分发，不放图片：包里不带截图）
 │   └── specs/ plans/ adr/ runbooks/ retros/   需求、计划、决策、操作手册、复盘（各目录 README 写了命名规则）
-├── .github/              CI、release（默认不执行）、Issue / PR 模板
+├── .github/              CI、每周的 DSH next 冒烟、release（默认不执行）、Issue / PR 模板
 ├── .claude/              Claude Code 项目级权限规则（settings.json）
 ├── CLAUDE.md / REVIEW.md 给 AI 协作者的一页规则 / 给 AI 审查者的风险分级
 ├── LICENSE / THIRD_PARTY_NOTICES.md / CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / CODE_OF_CONDUCT.md

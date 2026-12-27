@@ -314,9 +314,10 @@ DSH 没有官方插件市场，但 `plugin_market` / Plugins → Discover 支持
 - [ ] `node build.mjs && node verify/all.mjs` 全绿（CI 里 `verify-tools` 在无 DSH 环境会标「已跳过」，属预期）
 - [ ] `node scripts/release-pack.mjs --dry` 通过（README/docs 无本机绝对路径、notices 标记齐全）
 - [ ] `engines.dsh` 覆盖本次声明支持的 DSH 版本；兼容性表已更新
+- [ ] `node scripts/host-smoke.mjs --install <版本>` 在范围的下限和范围内每个 0.x 的最新版上全过
 - [ ] `cordis.patch.yml` 的 `name` 与发布包名一致（发布副本由脚本自动改，检查 `dist/` 里的内容）
 - [ ] `client.js` 的模块 `id` 与发布包名一致（同上）
-- [ ] `locale/en.json` + `locale/zh.json` 的 `meta.title/description` 齐全
+- [ ] `locale/en.json` + `locale/zh.json` 的 `meta.title/description/detail` 齐全，`docs/detail.*.md` 和这一版的功能对得上
 - [ ] `THIRD_PARTY_NOTICES.md` 含 solarlunar ISC 全文与 three.js r128 MIT 全文（`client.js` 里拼着 Three.js）；`LICENSE` 年份/署名正确
 - [ ] README 无本机路径、无内部产品名；截图/录屏是当前版本（暂缺时已明确标注「待补」）
 - [ ] `npm pack` 文件清单无日志、无 `.ref`、无私有目录（`verify/pack.mjs` 有断言）
