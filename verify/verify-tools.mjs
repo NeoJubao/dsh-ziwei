@@ -9,8 +9,8 @@
  *
  * 运行: node verify/verify-tools.mjs
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { EventEmitter } from 'node:events';
@@ -20,19 +20,46 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * 定位本机 DSH 安装里的 @deepseek-ai/* 包（真实 ToolRuntime 校验用）。
- * 不写死用户主目录绝对路径：按 env → 常见安装位置 → 激活中的 profile 依次探测；
+ * 不写死用户主目录绝对路径：环境变量点名的优先；没有点名时，在 PATH 上的 dsh、常见全局目录和激活中的 profile 里
+ * 取版本最新的一份（以前是先找到哪份用哪份，本机留着的旧 DSH 会一直被当成"真实契约"，2026-12-27）。
  * 全部缺失时 verify/all 会把本子套件标成「已跳过」而不是假装通过。
  */
+const toolsVersionIn = (dir) => {
+  try { return JSON.parse(readFileSync(join(dir, '@deepseek-ai', 'dsh-tools', 'package.json'), 'utf8')).version || ''; } catch (e) { return ''; }
+};
+/* 0.4.0-rc.1 → [0, 4, 0, 2, 1]：alpha < rc < 正式版 */
+const versionKey = (v) => {
+  const [core, pre = ''] = String(v).split('-');
+  const [tag, n] = pre.split('.');
+  return [...core.split('.').map(Number), pre ? (tag === 'rc' ? 2 : 1) : 3, Number(n) || 0];
+};
+const newerFirst = (a, b) => {
+  const x = versionKey(a.version), y = versionKey(b.version);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i];
+  return 0;
+};
 function dshNodeModules() {
-  const candidates = [
+  const usable = (dir) => !!dir && existsSync(join(dir, '@deepseek-ai', 'dsh-tools', 'lib', 'index.js'));
+  const named = [
     process.env.DSH_NODE_MODULES,
     process.env.DSH_PROFILE_DIR ? join(process.env.DSH_PROFILE_DIR, 'node_modules') : '',
-    process.env.DSH_HOME ? join(process.env.DSH_HOME, 'profiles', process.env.DSH_PROFILE || 'desktop', 'node_modules') : '',
+    process.env.DSH_HOME ? join(process.env.DSH_HOME, 'profiles', process.env.DSH_PROFILE || 'desktop', 'node_modules') : ''
+  ].find(usable);
+  if (named) return named;
+  const found = [
     join(homedir(), '.bun', 'install', 'global', 'node_modules'),
     join(homedir(), '.dsh', 'profiles', process.env.DSH_PROFILE || 'desktop', 'node_modules'),
     join(homedir(), '.npm-global', 'lib', 'node_modules')
-  ].filter(Boolean);
-  return candidates.find((dir) => existsSync(join(dir, '@deepseek-ai', 'dsh-tools', 'lib', 'index.js'))) || '';
+  ];
+  /* PATH 上的 dsh → …/@deepseek-ai/dsh/lib/bin.js；依赖可能嵌在它自己的 node_modules 里，也可能和它平级 */
+  for (const dir of String(process.env.PATH || '').split(delimiter)) {
+    try {
+      const pkg = join(dirname(realpathSync(join(dir, 'dsh'))), '..');
+      found.push(join(pkg, 'node_modules'), join(pkg, '..', '..'));
+    } catch (e) { /* 这个目录里没有 dsh */ }
+  }
+  const best = found.filter(usable).map((dir) => ({ dir, version: toolsVersionIn(dir) })).sort(newerFirst)[0];
+  return best ? best.dir : '';
 }
 const NODE_MODULES = dshNodeModules();
 const TOOLS_LIB = NODE_MODULES ? join(NODE_MODULES, '@deepseek-ai', 'dsh-tools', 'lib', 'index.js') : '';
@@ -60,6 +87,9 @@ if (!toolsLib) {
   process.exit(1);
 }
 const { assertSupportedJsonSchema } = toolsLib;
+/* 说清楚测的是哪一版：本机可能同时装着几份 DSH，旧的那份会先被找到。要换一份，用 DSH_NODE_MODULES 指过去 */
+const TOOLS_VERSION = toolsVersionIn(NODE_MODULES) || '未知版本';
+console.log(`dsh-tools ${TOOLS_VERSION}（${NODE_MODULES.replace(homedir(), '~')}）`);
 
 /* 真正捕获注册的 ctx */
 const registered = new Map();
@@ -76,11 +106,19 @@ try {
   const ToolRuntimeMod = await import(pathToFileURL(TOOLS_LIB).href);
   const SystemPromptMod = await import(pathToFileURL(PROMPT_LIB).href);
   const realCtx = new Context();
-  new (SystemPromptMod.default || SystemPromptMod)(realCtx, {});
-  realTools = new (ToolRuntimeMod.default || ToolRuntimeMod)(realCtx, {});
+  /* 0.4 的 SystemPrompt 要宿主解析过的配置，在裸 Context 里建不起来；注册工具用不到它，建不成就算了 */
+  try { new (SystemPromptMod.default || SystemPromptMod)(realCtx, {}); } catch (e) { /* 见上 */ }
+  const service = new (ToolRuntimeMod.default || ToolRuntimeMod)(realCtx, {});
+  /* 0.3 起工具服务和注册表分开了，要先选一个根注册表（宿主里由 tool-registry-native 这一行做） */
+  if (typeof service.setRoot === 'function') {
+    const { NativeToolRegistry } = await import(pathToFileURL(join(dirname(TOOLS_LIB), 'pipeline.js')).href);
+    service.setRoot(new NativeToolRegistry());
+  }
+  realTools = service;
 } catch (e) {
-  console.log(`  ⚠️  真实 ToolRuntime 不可用，退回轻量桩: ${String(e.message).split('\n')[0]}`);
+  console.log(`  ⚠️  这一版的真实 ToolRuntime 没有挂起来（${String(e.message).split('\n')[0]}），工具注册在桩上；只有 schema 校验是真实的`);
 }
+const MODE = realTools ? '真实 ToolRuntime' : '只校验 schema，没有挂真实 ToolRuntime';
 
 plugin.apply({
   get(name) {
@@ -98,14 +136,16 @@ plugin.apply({
   logger: { warn: (m) => warnings.push(m), info: () => {}, error: () => {} }
 });
 
-console.log('== 真实 dsh-tools 契约校验 ==');
+console.log(`== 真实 dsh-tools 契约校验（${TOOLS_VERSION}，${MODE}） ==`);
 if (realTools) {
   /* 唯一的真相来源：真实 runtime 自己的 get()，不再依赖桩记录 */
   for (const n of ['ziwei_paipan', 'ziwei_check', 'ziwei_templates', 'ziwei_context']) {
     const d = realTools.get(n);
     if (d) registered.set(n, d);
   }
-  const visible = realTools.schemas().filter((x) => x.name.startsWith('ziwei_')).length;
+  /* 0.2 用 schemas() 列出对外可见的工具；0.3 起换成 getAll() */
+  const listed = typeof realTools.schemas === 'function' ? realTools.schemas() : realTools.getAll();
+  const visible = listed.filter((x) => x.name.startsWith('ziwei_')).length;
   ok('真实 ToolRuntime 里 4 个 ziwei_* 工具均已注册', visible === 4, `实际 ${visible} 个可见`);
 }
 ok('4 个工具全部注册成功', registered.size === 4, `实际 ${registered.size}: ${[...registered.keys()].join(',')}`);
@@ -202,6 +242,6 @@ const goldenRes = await check.execute({}, {});
 ok('ziwei_check 报 4/4', goldenRes.ok === true && /4\/4/.test(goldenRes.text), goldenRes.text.slice(0, 120));
 
 console.log(`\n${'='.repeat(52)}`);
-console.log(`真实契约自检: ${pass} 通过, ${fail} 失败`);
+console.log(`真实契约自检（dsh-tools ${TOOLS_VERSION}，${MODE}）: ${pass} 通过, ${fail} 失败`);
 console.log('='.repeat(52));
 process.exit(fail === 0 ? 0 : 1);
