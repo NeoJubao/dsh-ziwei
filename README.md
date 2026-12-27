@@ -268,7 +268,7 @@ node verify/pack.mjs
 >
 > `verify-tools.mjs` 需要本机安装的 DSH（真实 `dsh-tools`）。在没有 DSH 的机器/CI 上，
 > 用 `ZIWEI_ALLOW_SKIP=1` 会让它按退出码 3 跳过并明确标记「已跳过，未验证」。
-> 本机有几份 DSH 时取版本最新的一份；要换一份，用 `DSH_NODE_MODULES` 指过去。
+> 本机用命令行装了几份 DSH 时取版本最新的一份（桌面端 App 自带的那份读不到）；要换一份，用 `DSH_NODE_MODULES` 指过去。
 
 **真实宿主冒烟**（不在 `all.mjs` 里，要先有一份 DSH，PATH 上要有 pnpm）：上面的自检大多用桩，宿主改了接口它们照样全绿。
 改 Host 半、改 `engines.dsh`、DSH 出新版时跑这个：

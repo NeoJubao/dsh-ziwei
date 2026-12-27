@@ -34,7 +34,7 @@
 - [x] 5. `verify-tools.mjs` 说明测的是哪一版（`test`）
 - [x] 6. `scripts/host-smoke.mjs`，在 0.2.1-rc.5、0.3.0-rc.5、0.4.0-rc.1 上跑（`test`）；CI（`ci`）
 - [x] 7. 放宽 `engines.dsh`（`fix`），第 6 步三个版本都过了才做
-- [ ] 8. 文档、CHANGELOG、2.6.0（`docs`、`chore(release)`）
+- [x] 8. 文档、CHANGELOG、2.6.0（`docs`、`chore(release)`）
 
 ## 审查重点
 
