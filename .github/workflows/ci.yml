@@ -83,10 +83,11 @@ jobs:
       - name: Release candidate plan (dry run)
         run: node scripts/release-pack.mjs --dry
 
-  # 3) 可选：真实 DSH 安装 / 兼容矩阵。默认不跑 —— 在仓库 Variables 里设置
-  #    ENABLE_DSH_COMPAT=1 才启用。原因：要从 npm 安装 DSH CLI（DSH 是 preview，
-  #    版本随时变动），属于「发布前人工开启」的门槛，不适合每个 PR 都跑。
-  #    命令若有变化，以 DSH 官方 CLI 文档为准。
+  # 3) 可选：真实 DSH 宿主 / 兼容矩阵。默认不跑 —— 在仓库 Variables 里设置
+  #    ENABLE_DSH_COMPAT=1 才启用。原因：要从 npm 安装 DSH CLI（几百个包），
+  #    属于「发布前人工开启」的门槛，不适合每个 PR 都跑。
+  #    矩阵是 engines.dsh 的下限，和范围内每个 0.x 的最新版；改范围时一起改。
+  #    还没发布的下一版由 dsh-next.yml 每周跑一次。
   compat:
     name: compat / dsh ${{ matrix.dsh }}
     if: vars.ENABLE_DSH_COMPAT == '1'
@@ -95,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['0.2.1-rc.5', '0.2.2-rc.1']
+        dsh: ['0.2.1-rc.5', '0.3.0-rc.5', '0.4.0-rc.1']
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -105,13 +106,9 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install pinned DSH CLI
-        run: npm install -g @deepseek-ai/dsh@${{ matrix.dsh }}
+      # `dsh plugin add` 用 PATH 上的 pnpm
+      - name: Install pnpm
+        run: npm install -g pnpm@10
 
-      - name: Install plugin into a throwaway profile and assert the bundle layer
-        run: |
-          dsh plugin --profile compat add "$GITHUB_WORKSPACE"
-          dsh --profile compat --dump-config | grep -F "# == $(node -p "require('./package.json').name")"
-
-      - name: Boot smoke test (config dump only)
-        run: timeout 60 dsh --profile compat --dump-config > /dev/null
+      - name: Smoke test in a real DSH host
+        run: node scripts/host-smoke.mjs --install ${{ matrix.dsh }}

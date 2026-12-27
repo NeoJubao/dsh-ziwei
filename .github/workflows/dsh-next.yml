@@ -1,0 +1,44 @@
+name: DSH next
+
+# 每周在 DSH 的预发布版（npm 的 next 标签）里跑一次真实宿主冒烟，赶在用户升级之前知道插件会不会坏。
+# 桌面端 DSH 会自己升级：0.3 和 0.4 两次都是用户先发现插件用不了（见 docs/specs/2026-12-27_dsh-04-compat.md）。
+# 失败时 GitHub 会给仓库维护者发邮件。怎么看结果：
+#   - 只有「engines.dsh 包含 …」失败：接口没变，改 package.json 的范围并发版；
+#   - 还有别的失败：宿主改了接口，先适配。
+
+on:
+  schedule:
+    - cron: '17 1 * * 1' # 每周一 09:17（北京时间）
+  workflow_dispatch:
+    inputs:
+      dsh:
+        description: 'DSH 的版本或 npm 标签'
+        required: false
+        default: next
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: smoke / dsh next
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # `dsh plugin add` 用 PATH 上的 pnpm
+      - name: Install pnpm
+        run: npm install -g pnpm@10
+
+      - name: Smoke test in a real DSH host
+        env:
+          DSH_VERSION: ${{ inputs.dsh || 'next' }}
+        run: node scripts/host-smoke.mjs --install "$DSH_VERSION"
